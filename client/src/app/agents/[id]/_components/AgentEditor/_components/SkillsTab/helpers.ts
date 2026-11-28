@@ -48,3 +48,15 @@ export function rowsKey(rows: readonly LinkedSkill[]): string {
     .map((r) => `${r.skill_id}:${r.enabled ? 1 : 0}:${r.skill.enabled ? 1 : 0}:${r.skill.name}:${r.skill.type}`)
     .join("|");
 }
+
+export function toggleRow(rows: readonly LinkedSkill[], skillId: string, enabled: boolean): LinkedSkill[] {
+  const row = rows.find((r) => r.skill_id === skillId);
+  if (!row) return [...rows];
+  const rest = rows.filter((r) => r.skill_id !== skillId);
+  let lastEnabled = -1;
+  rest.forEach((r, i) => {
+    if (r.enabled) lastEnabled = i;
+  });
+  rest.splice(lastEnabled + 1, 0, { ...row, enabled });
+  return rest;
+}

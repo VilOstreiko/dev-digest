@@ -39,7 +39,8 @@
   "card": {
     "noDescription": "No description",
     "agentCount": "{count, plural, =0 {no agents} one {# agent} other {# agents}}",
-    "toggleLabel": "Enable skill"
+    "toggleLabel": "Enable skill",
+    "delete": "Delete skill"
   },
   "type": {
     "rubric": "rubric",
@@ -81,7 +82,7 @@
     "title": "Import a skill",
     "subtitle": "Upload a markdown file or a zip archive with a SKILL.md.",
     "choose": "Choose file",
-    "dropHint": ".md or .zip, up to 1 MB",
+    "dropHint": "Drag a .md or .zip file here, up to 1 MB",
     "reading": "Reading…",
     "trustTitle": "You are importing someone else's instructions",
     "trustBody": "The imported text becomes part of your agent's prompt. Read it before saving: a malicious skill can steer reviews, hide findings or leak context. Only the markdown core is kept; scripts and other files in the archive are never executed.",
@@ -95,7 +96,8 @@
     "confirm": "Confirm and save",
     "saving": "Saving…",
     "saved": "Imported \"{name}\".",
-    "failed": "Could not read this file."
+    "failed": "Could not read this file.",
+    "dropActive": "Drop the file to preview it"
   },
   "config": {
     "title": "Configuration",

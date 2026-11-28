@@ -10,7 +10,7 @@ import { useToast } from "@/lib/toast";
 import { renderSkillBlock, slugifySkillName } from "@/lib/skill-format";
 import { SkillFormFields, type SkillDraft } from "../../../SkillFormFields";
 import { ACCEPT, MODAL_WIDTH } from "./constants";
-import { readFileAsBase64 } from "./helpers";
+import { hasDraggedFiles, readFileAsBase64 } from "./helpers";
 import { s } from "./styles";
 
 export function ImportSkillModal({
@@ -29,6 +29,19 @@ export function ImportSkillModal({
   const [draft, setDraft] = React.useState<SkillDraft | null>(null);
   const [readError, setReadError] = React.useState<string | null>(null);
   const [nameError, setNameError] = React.useState<string | null>(null);
+  const [dragging, setDragging] = React.useState(false);
+
+  React.useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (hasDraggedFiles(e.dataTransfer)) e.preventDefault();
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -115,12 +128,33 @@ export function ImportSkillModal({
         />
 
         {!preview && (
-          <div style={s.picker}>
+          <div
+            data-testid="import-dropzone"
+            style={s.picker(dragging)}
+            onDragEnter={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragOver={(e) => {
+              if (!hasDraggedFiles(e.dataTransfer)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (!previewMut.isPending) void onFile(e.dataTransfer.files?.[0]);
+            }}
+          >
             <Icon.Upload size={22} style={s.pickerIcon} />
             <Button kind="primary" icon="Upload" onClick={() => inputRef.current?.click()} disabled={previewMut.isPending}>
               {previewMut.isPending ? t("import.reading") : t("import.choose")}
             </Button>
-            <span style={s.pickerHint}>{t("import.dropHint")}</span>
+            <span style={s.pickerHint}>{dragging ? t("import.dropActive") : t("import.dropHint")}</span>
             {readError && <span style={s.error}>{readError}</span>}
           </div>
         )}

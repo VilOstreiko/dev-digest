@@ -10,3 +10,7 @@ export function readFileAsBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+export function hasDraggedFiles(dt: DataTransfer | null | undefined): boolean {
+  return !!dt && Array.from(dt.types ?? []).includes("Files");
+}

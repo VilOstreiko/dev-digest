@@ -7,7 +7,7 @@ import type { Agent, LinkedSkill } from "@devdigest/shared";
 import { useAgentSkills, useSetAgentSkills } from "@/lib/hooks/agents";
 import { useSkills } from "@/lib/hooks/skills";
 import { SkillLinkRow } from "./_components/SkillLinkRow";
-import { buildRows, filterLinks, moveItem, rowsKey, toLinksPayload } from "./helpers";
+import { buildRows, filterLinks, moveItem, rowsKey, toggleRow, toLinksPayload } from "./helpers";
 import { s } from "./styles";
 
 export function SkillsTab({ agent }: { agent: Agent }) {
@@ -82,9 +82,7 @@ export function SkillsTab({ agent }: { agent: Agent }) {
               link={link}
               draggable={!filtering}
               dragOver={dragOver === index && dragFrom !== index}
-              onToggle={(enabled) =>
-                commit(rows.map((r) => (r.skill_id === link.skill_id ? { ...r, enabled } : r)))
-              }
+              onToggle={(enabled) => commit(toggleRow(rows, link.skill_id, enabled))}
               onDragStart={() => setDragFrom(index)}
               onDragOver={() => setDragOver(index)}
               onDrop={() => drop(index)}

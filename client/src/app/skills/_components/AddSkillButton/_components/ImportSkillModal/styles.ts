@@ -18,7 +18,7 @@ export const s = {
   trustTitle: { fontSize: 13, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
   trustBody: { fontSize: 13, color: "var(--text-secondary)", marginTop: 4, lineHeight: 1.5 } satisfies CSSProperties,
   hiddenInput: { display: "none" } satisfies CSSProperties,
-  picker: {
+  picker: (dragging: boolean): CSSProperties => ({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -27,8 +27,10 @@ export const s = {
     borderRadius: 10,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: "var(--border-strong)",
-  } satisfies CSSProperties,
+    borderColor: dragging ? "var(--accent)" : "var(--border-strong)",
+    background: dragging ? "color-mix(in srgb, var(--accent) 8%, transparent)" : "transparent",
+    transition: "background .12s ease, border-color .12s ease",
+  }),
   pickerIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
   pickerHint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   error: { fontSize: 13, color: "var(--crit)" } satisfies CSSProperties,

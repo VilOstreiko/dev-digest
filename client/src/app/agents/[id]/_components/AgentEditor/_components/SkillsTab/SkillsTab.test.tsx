@@ -73,7 +73,7 @@ describe("Agent SkillsTab", () => {
     expect(screen.queryByText("Manage skills")).toBeNull();
   });
 
-  it("links an unlinked skill by checking it and keeps every row's position", () => {
+  it("links an unlinked skill by checking it and moves it after the last checked one", () => {
     setup();
     fireEvent.click(within(screen.getByTestId("skill-row-flaky-test-gate")).getByRole("checkbox"));
     expect(payload()).toEqual({
@@ -90,7 +90,12 @@ describe("Agent SkillsTab", () => {
   it("unlinks a skill by unchecking it", () => {
     setup();
     fireEvent.click(within(screen.getByTestId("skill-row-untested-branches")).getByRole("checkbox"));
-    expect(payload().links[0]).toEqual({ skill_id: "a", enabled: false });
+    expect(payload().links).toEqual([
+      { skill_id: "b", enabled: false },
+      { skill_id: "c", enabled: true },
+      { skill_id: "a", enabled: false },
+      { skill_id: "d", enabled: false },
+    ]);
   });
 
   it("reorders by drag and drop", () => {

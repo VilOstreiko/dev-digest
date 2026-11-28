@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { LinkedSkill, Skill } from "@devdigest/shared";
-import { buildRows, moveItem } from "./helpers";
+import { buildRows, moveItem, toggleRow } from "./helpers";
 
 describe("moveItem", () => {
   it("moves an item forward and backward", () => {
@@ -44,5 +44,31 @@ describe("buildRows", () => {
 
   it("drops links to skills that no longer exist", () => {
     expect(buildRows("ag", [link(sk("gone", "gone"), 0)], skills)).toHaveLength(3);
+  });
+});
+
+describe("toggleRow", () => {
+  const row = (id: string, enabled: boolean): LinkedSkill => ({
+    agent_id: "ag",
+    skill_id: id,
+    order: 0,
+    enabled,
+    skill: { id, name: id, description: "", type: "custom", source: "manual", enabled: true, version: 1 },
+  });
+  const state = (rows: LinkedSkill[]) => rows.map((r) => `${r.skill_id}${r.enabled ? "+" : "-"}`);
+
+  it("moves a newly checked skill to the top when nothing is checked", () => {
+    const rows = [row("a", false), row("b", false), row("c", false), row("d", false)];
+    expect(state(toggleRow(rows, "d", true))).toEqual(["d+", "a-", "b-", "c-"]);
+  });
+
+  it("places the next checked skill right after the last checked one", () => {
+    const rows = [row("d", true), row("a", false), row("b", false), row("c", false)];
+    expect(state(toggleRow(rows, "c", true))).toEqual(["d+", "c+", "a-", "b-"]);
+  });
+
+  it("moves an unchecked skill to the top of the unchecked block", () => {
+    const rows = [row("d", true), row("c", true), row("a", false), row("b", false)];
+    expect(state(toggleRow(rows, "d", false))).toEqual(["c+", "d-", "a-", "b-"]);
   });
 });

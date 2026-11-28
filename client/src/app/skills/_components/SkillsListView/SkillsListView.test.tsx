@@ -16,6 +16,7 @@ vi.mock("@/components/app-shell", () => ({
 vi.mock("@/lib/hooks/skills", () => ({
   useSkills: () => ({ ...skillsState, refetch: vi.fn() }),
   useUpdateSkill: () => ({ mutate: updateMutate }),
+  useDeleteSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useImportSkillPreview: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));

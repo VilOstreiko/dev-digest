@@ -79,6 +79,7 @@ export function SkillDetailView({ id }: { id: string }) {
                 active={sk.id === id}
                 onClick={() => router.push(`/skills/${sk.id}?tab=${tab}`)}
                 onToggle={(enabled) => update.mutate({ id: sk.id, patch: { enabled } })}
+                onDeleted={sk.id === id ? () => router.push("/skills") : undefined}
               />
             ))}
           </div>

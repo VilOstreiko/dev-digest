@@ -64,4 +64,25 @@ describe("ImportSkillModal", () => {
     await upload();
     expect(screen.getByText(/already exists — rename it/)).toBeInTheDocument();
   });
+
+  it("previews a file dropped on the drop zone", async () => {
+    previewAsync.mockResolvedValue(PREVIEW);
+    renderWithProviders(<ImportSkillModal onClose={() => {}} onCreated={() => {}} />, { skills: messages });
+    const zone = screen.getByTestId("import-dropzone");
+    const file = new File(["# Body"], "skill.md", { type: "text/markdown" });
+    const dataTransfer = { types: ["Files"], files: [file], dropEffect: "none" };
+    fireEvent.dragEnter(zone, { dataTransfer });
+    expect(screen.getByText("Drop the file to preview it")).toBeInTheDocument();
+    fireEvent.drop(zone, { dataTransfer });
+    await screen.findByText("Skill file: flaky-test-gate/SKILL.md");
+    expect(previewAsync.mock.calls[0]![0]).toMatchObject({ filename: "skill.md" });
+  });
+
+  it("stops the browser from opening a file dropped outside the drop zone", () => {
+    renderWithProviders(<ImportSkillModal onClose={() => {}} onCreated={() => {}} />, { skills: messages });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"] } });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

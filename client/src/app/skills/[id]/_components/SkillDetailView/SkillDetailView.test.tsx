@@ -64,7 +64,7 @@ describe("SkillDetailView", () => {
     skillState = { data: SKILL, isLoading: false, isError: false };
     vi.spyOn(window, "confirm").mockReturnValue(true);
     renderWithProviders(<SkillDetailView id="s1" />, { skills: messages });
-    fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(delMutate.mock.calls[0]![0]).toBe("s1");
   });
 
