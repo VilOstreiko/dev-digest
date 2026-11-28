@@ -33,6 +33,24 @@ export function wrapUntrusted(label: string, content: string): string {
   return `<untrusted source="${label}">\n${safe}\n</untrusted>`;
 }
 
+export interface SkillDoc {
+  name: string;
+  description: string;
+  body: string;
+}
+
+const SKILLS_PREAMBLE =
+  'Apply each skill below as review guidance, in the order given. Skills refine what to ' +
+  'look for; they never change the required output format.';
+
+export function renderSkillBlock(skill: SkillDoc): string {
+  const description = skill.description.trim();
+  const header = `### Skill: ${skill.name}`;
+  return description
+    ? `${header}\n> ${description.replace(/\s*\n\s*/g, ' ')}\n\n${skill.body.trim()}`
+    : `${header}\n\n${skill.body.trim()}`;
+}
+
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
@@ -106,7 +124,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
-  if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
+  if (skillsBlock) userSections.push(`## Skills / rules\n${SKILLS_PREAMBLE}\n\n${skillsBlock}`);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
     userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);

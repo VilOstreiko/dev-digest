@@ -31,7 +31,7 @@ Package manager: **npm**.
 ## Gotchas
 
 - `@devdigest/shared` resolves to `../server/src/vendor/shared`; `zod` is mapped to this package's own `node_modules` in `tsconfig.json`.
-- Prompt slots `skills`, `memory`, `specs` exist for later milestones; the server does not pass them yet, so `assemblePrompt` omits those sections.
+- Prompt slots `memory`, `specs` exist for later milestones; the server passes only `skills` (via `renderSkillBlock`), so the other two are omitted.
 
 ## Do not touch
 

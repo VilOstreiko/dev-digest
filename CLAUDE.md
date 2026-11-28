@@ -43,8 +43,8 @@ tsconfig path aliases. Each package has its own `CLAUDE.md` (auto-loaded inside 
 
 ## Before opening a PR
 
-- Run the `pr-self-review` skill. A hook in `.claude/settings.json` blocks `gh pr create`
-  until its verdict is PASS for the exact current code.
+- Run `/pr-self-review` (manual only: model auto-invocation is disabled). A hook in
+  `.claude/settings.json` blocks `gh pr create` until its verdict is PASS for the exact current code.
 
 ## Docs — read when relevant (not auto-loaded)
 

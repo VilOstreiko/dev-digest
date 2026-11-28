@@ -36,9 +36,20 @@ export const ToolCall = z.object({
 });
 export type ToolCall = z.infer<typeof ToolCall>;
 
+export const SkillBlock = z.object({
+  skill_id: z.string().nullish(),
+  name: z.string(),
+  version: z.number().int(),
+  tokens: z.number().int(),
+  text: z.string(),
+});
+export type SkillBlock = z.infer<typeof SkillBlock>;
+
 export const PromptAssembly = z.object({
   system: z.string(),
   skills: z.string().nullish(),
+  skill_blocks: z.array(SkillBlock).nullish(),
+  skills_tokens: z.number().int().nullish(),
   memory: z.string().nullish(),
   specs: z.string().nullish(),
   /** Callers-of-changed-symbols digest (repo-intel); null when absent. */

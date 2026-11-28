@@ -6,11 +6,15 @@ import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
+  TEST_QUALITY_REVIEWER_PROMPT,
 } from './seed-prompts.js';
+import { API_BREAKING_CHANGE_SKILL, TEST_QUALITY_SKILLS, type SeedSkill } from './seed-skills.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
 const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
+const GENERAL_AGENT_NAME = 'General Reviewer';
+const TEST_QUALITY_AGENT_NAME = 'Test Quality Reviewer';
 
 /**
  * Seed the starter's demo data. Idempotent: re-running upserts the default
@@ -18,11 +22,12 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, and the three built-in agents (General + Security +
- * Performance), all on the default openrouter/deepseek-v4-flash provider+model.
+ * with a few findings, the four built-in agents (General + Security +
+ * Performance + Test Quality) on openrouter/deepseek-v4-flash, and starter skills
+ * linked to Test Quality (3) and General (api-breaking-change).
  *
- * Later milestones populate the other tables (skills, conventions, memory, eval,
- * …) once their features are built — they start empty here.
+ * Later milestones populate the other tables (conventions, memory, eval, …) once
+ * their features are built — they start empty here.
  */
 
 export const DEFAULT_WORKSPACE_NAME = 'default';
@@ -180,7 +185,7 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
   const seedAgents: Array<typeof t.agents.$inferInsert> = [
     {
       workspaceId,
-      name: 'General Reviewer',
+      name: GENERAL_AGENT_NAME,
       description: 'Reviews a PR diff for bugs, correctness, and clarity.',
       provider: DEFAULT_PROVIDER,
       model: DEFAULT_MODEL,
@@ -211,6 +216,17 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       version: 1,
       createdBy: userId,
     },
+    {
+      workspaceId,
+      name: TEST_QUALITY_AGENT_NAME,
+      description: 'Checks that tests catch regressions: untested branches, corner cases, over-mocking, flakes.',
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL,
+      systemPrompt: TEST_QUALITY_REVIEWER_PROMPT,
+      enabled: true,
+      version: 1,
+      createdBy: userId,
+    },
   ];
   for (const a of seedAgents) {
     const [existing] = await db
@@ -220,7 +236,54 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     if (!existing) await db.insert(t.agents).values(a);
   }
 
+  await linkSeedSkills(db, workspaceId, TEST_QUALITY_AGENT_NAME, TEST_QUALITY_SKILLS);
+  await linkSeedSkills(db, workspaceId, GENERAL_AGENT_NAME, [API_BREAKING_CHANGE_SKILL]);
+
   return { workspaceId, userId };
+}
+
+async function seedSkill(db: Db, workspaceId: string, skill: SeedSkill): Promise<string> {
+  const [existing] = await db
+    .select({ id: t.skills.id })
+    .from(t.skills)
+    .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.name, skill.name)));
+  if (existing) return existing.id;
+  const [row] = await db
+    .insert(t.skills)
+    .values({ workspaceId, ...skill, source: 'manual', enabled: true, version: 1 })
+    .returning({ id: t.skills.id });
+  await db
+    .insert(t.skillVersions)
+    .values({ skillId: row!.id, version: 1, ...skill, message: 'Seeded' })
+    .onConflictDoNothing();
+  return row!.id;
+}
+
+async function linkSeedSkills(
+  db: Db,
+  workspaceId: string,
+  agentName: string,
+  skills: SeedSkill[],
+): Promise<void> {
+  const [agent] = await db
+    .select({ id: t.agents.id })
+    .from(t.agents)
+    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, agentName)));
+  if (!agent) return;
+  const links = await db
+    .select({ skillId: t.agentSkills.skillId, order: t.agentSkills.order })
+    .from(t.agentSkills)
+    .where(eq(t.agentSkills.agentId, agent.id));
+  let next = links.reduce((max, l) => Math.max(max, l.order + 1), 0);
+  for (const skill of skills) {
+    const skillId = await seedSkill(db, workspaceId, skill);
+    if (links.some((l) => l.skillId === skillId)) continue;
+    await db
+      .insert(t.agentSkills)
+      .values({ agentId: agent.id, skillId, order: next, enabled: true })
+      .onConflictDoNothing();
+    next += 1;
+  }
 }
 
 // CLI entrypoint

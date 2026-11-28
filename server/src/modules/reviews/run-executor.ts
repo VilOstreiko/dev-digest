@@ -1,6 +1,6 @@
 import type { Container } from '../../platform/container.js';
-import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import type { Provider, Review, RunTrace, SkillBlock, UnifiedDiff } from '@devdigest/shared';
+import { reviewPullRequest, countBlockers, renderSkillBlock } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
@@ -183,6 +183,8 @@ export class ReviewRunExecutor {
 
       const task = taskLine(pull) + rankNote;
 
+      const skillBlocks = await this.loadSkillBlocks(agent, runLog);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -203,6 +205,7 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        ...(skillBlocks.length > 0 ? { skills: skillBlocks.map((b) => b.text) } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -270,7 +273,11 @@ export class ReviewRunExecutor {
           findings: findingRows.length,
           grounding,
         },
-        prompt_assembly: outcome.assembly,
+        prompt_assembly: {
+          ...outcome.assembly,
+          skill_blocks: skillBlocks,
+          skills_tokens: skillBlocks.reduce((sum, b) => sum + b.tokens, 0),
+        },
         tool_calls: outcome.chunks.map((c) => ({
           tool: 'review_file',
           args: c.label,
@@ -284,6 +291,15 @@ export class ReviewRunExecutor {
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
       };
+      await this.repo.saveRunSkills(
+        runId,
+        skillBlocks.map((b) => ({
+          skillId: b.skill_id ?? null,
+          skillName: b.name,
+          skillVersion: b.version,
+          tokens: b.tokens,
+        })),
+      );
       runLog.info('Run complete; trace persisted');
       await this.repo.saveRunTrace(runId, trace);
       this.container.runBus.complete(runId);
@@ -407,6 +423,32 @@ export class ReviewRunExecutor {
    * failure/cancel (and pre-work failures) so the events (and WHY it failed)
    * survive a reload, not just the in-memory stream.
    */
+  private async loadSkillBlocks(agent: AgentRow, runLog: RunLogger): Promise<SkillBlock[]> {
+    const links = await this.agents.linkedSkills(agent.id);
+    const active = links.filter((l) => l.enabled && l.skill.enabled);
+    const blocks = active.map(({ skill }) => {
+      const text = renderSkillBlock({ name: skill.name, description: skill.description, body: skill.body });
+      return {
+        skill_id: skill.id,
+        name: skill.name,
+        version: skill.version,
+        tokens: this.container.tokenizer.count(text),
+        text,
+      };
+    });
+    const skipped = links.length - active.length;
+    if (blocks.length === 0) {
+      runLog.info(skipped > 0 ? `No enabled skills (${skipped} linked but disabled)` : 'No skills linked');
+    } else {
+      const total = blocks.reduce((sum, b) => sum + b.tokens, 0);
+      runLog.info(
+        `Loaded ${blocks.length} skill(s), ~${total} tokens: ${blocks.map((b) => `${b.name}@v${b.version}`).join(', ')}` +
+          (skipped > 0 ? ` (${skipped} disabled skipped)` : ''),
+      );
+    }
+    return blocks;
+  }
+
   private traceFromBuffer(
     runId: string,
     pull: PullRow,

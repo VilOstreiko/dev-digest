@@ -1,0 +1,62 @@
+import type { CSSProperties } from "react";
+import { skillTint } from "@/lib/skill-format";
+
+export const s = {
+  card: (active: boolean, enabled: boolean): CSSProperties => ({
+    padding: 14,
+    borderRadius: 8,
+    cursor: "pointer",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: active ? "var(--border-strong)" : "var(--border)",
+    background: active ? "var(--bg-hover)" : "var(--bg-elevated)",
+    opacity: enabled ? 1 : 0.6,
+    marginBottom: 10,
+    outline: "none",
+  }),
+  headerRow: { display: "flex", alignItems: "center", gap: 10 } satisfies CSSProperties,
+  iconBox: (color: string): CSSProperties => ({
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    background: skillTint(color),
+    color,
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+  }),
+  name: {
+    fontSize: 14,
+    fontWeight: 600,
+    flex: 1,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  } satisfies CSSProperties,
+  description: {
+    fontSize: 13,
+    color: "var(--text-muted)",
+    margin: "8px 0",
+    lineHeight: 1.4,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  } satisfies CSSProperties,
+  metaRow: { display: "flex", alignItems: "center", gap: 10 } satisfies CSSProperties,
+  source: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  footer: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: "var(--border)",
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+} as const;

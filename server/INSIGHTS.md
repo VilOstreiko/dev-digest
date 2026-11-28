@@ -9,6 +9,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 ## What Works
 
+- 2026-11-28 — The `devdigest` database in the `devdigest-postgres` container is shared by every worktree, so running a branch's new migration there changes the schema for all of them (0012 added columns and a unique index). Test a migration on its own database in the same container instead: create `devdigest_<branch>`, run `CREATE EXTENSION vector`, then `DATABASE_URL=postgres://devdigest:devdigest@localhost:5432/devdigest_<branch> pnpm db:migrate && pnpm db:seed`, and start the API with the same `DATABASE_URL`. (`server/src/db/migrate.ts` · `DATABASE_URL`)
+
 ## What Doesn't Work
 
 - 2026-11-27 — Symlinking `server/node_modules` (or `reviewer-core/node_modules`) into another worktree breaks `pnpm lint:arch`: dependency-cruiser resolves through the symlink to absolute paths outside the repo (`../../../../Users/.../node_modules/drizzle-orm/index.d.ts`), so none of the 23 baselined violations match and every one reports as new. Install for real with `pnpm install --frozen-lockfile --offline` (store hardlinks, seconds) instead. Also, the `node_modules/` gitignore pattern does not match a symlink, so it shows up as untracked. (`server/.dependency-cruiser-known-violations.json` · `lint:arch:imports`)
@@ -23,6 +25,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
   Evidence: `server/.dependency-cruiser.cjs` · `onion-core-no-sdk`
 
 ## Recurring Errors & Fixes
+
+- 2026-11-28 — `pnpm lint:arch` fails on a clean `main` (cf61bb1) with `onion-routes-no-container-ports: src/modules/pulls/routes.ts calls container.db 18x (baseline 16)`, so a red `lint:arch:routes` is not evidence that your diff broke it. Check your own modules with `pnpm -s lint:arch:imports` plus a diff of the routes report, and never raise the baseline to make it pass. (`server/.route-container-calls-baseline.json` · `src/modules/pulls/routes.ts`)
 
 - 2026-11-21 — `pnpm typecheck` in a fresh worktree fails with `Cannot find module 'openai'` / `'zod'` from `../reviewer-core/src/llm/*`, plus follow-on `unknown → T` errors in `src/adapters/llm/{openai,anthropic}.ts`. Cause: the server compiles reviewer-core as source, and reviewer-core has its own `node_modules` that the worktree does not have. Vitest still passes. Fix: run `npm install` in `reviewer-core/` before typechecking. (`server/tsconfig.json` · path aliases)
 
