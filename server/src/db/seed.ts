@@ -7,14 +7,15 @@ import {
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
   TEST_QUALITY_REVIEWER_PROMPT,
+  API_CONTRACT_REVIEWER_PROMPT,
 } from './seed-prompts.js';
-import { API_BREAKING_CHANGE_SKILL, TEST_QUALITY_SKILLS, type SeedSkill } from './seed-skills.js';
+import { TEST_QUALITY_SKILLS, type SeedSkill } from './seed-skills.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
 const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
-const GENERAL_AGENT_NAME = 'General Reviewer';
 const TEST_QUALITY_AGENT_NAME = 'Test Quality Reviewer';
+const API_CONTRACT_AGENT_NAME = 'API Contract Reviewer';
 
 /**
  * Seed the starter's demo data. Idempotent: re-running upserts the default
@@ -22,9 +23,9 @@ const TEST_QUALITY_AGENT_NAME = 'Test Quality Reviewer';
  *
  * Seeds: default workspace + system user + membership, default settings,
  * demo repo (acme/payments-api), PR #482 with files/commits, a sample review
- * with a few findings, the four built-in agents (General + Security +
- * Performance + Test Quality) on openrouter/deepseek-v4-flash, and starter skills
- * linked to Test Quality (3) and General (api-breaking-change).
+ * with a few findings, the five built-in agents (General + Security + Performance
+ * + Test Quality + API Contract) on openrouter/deepseek-v4-flash, and starter
+ * skills linked to Test Quality (3); API Contract's skills are imported via the UI.
  *
  * Later milestones populate the other tables (conventions, memory, eval, …) once
  * their features are built — they start empty here.
@@ -180,12 +181,12 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     ]);
   }
 
-  // ---- built-in agents (the three starter presets) ----
+  // ---- built-in agents (the five starter presets) ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).
   const seedAgents: Array<typeof t.agents.$inferInsert> = [
     {
       workspaceId,
-      name: GENERAL_AGENT_NAME,
+      name: 'General Reviewer',
       description: 'Reviews a PR diff for bugs, correctness, and clarity.',
       provider: DEFAULT_PROVIDER,
       model: DEFAULT_MODEL,
@@ -227,6 +228,17 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       version: 1,
       createdBy: userId,
     },
+    {
+      workspaceId,
+      name: API_CONTRACT_AGENT_NAME,
+      description: 'Finds API problems in a PR: breaking changes, response schema drift, versioning and deprecation.',
+      provider: DEFAULT_PROVIDER,
+      model: DEFAULT_MODEL,
+      systemPrompt: API_CONTRACT_REVIEWER_PROMPT,
+      enabled: true,
+      version: 1,
+      createdBy: userId,
+    },
   ];
   for (const a of seedAgents) {
     const [existing] = await db
@@ -237,7 +249,6 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
   }
 
   await linkSeedSkills(db, workspaceId, TEST_QUALITY_AGENT_NAME, TEST_QUALITY_SKILLS);
-  await linkSeedSkills(db, workspaceId, GENERAL_AGENT_NAME, [API_BREAKING_CHANGE_SKILL]);
 
   return { workspaceId, userId };
 }

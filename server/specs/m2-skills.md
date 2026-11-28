@@ -43,8 +43,8 @@ token count.
   `tokens`, `text`) and `prompt_assembly.skills_tokens`; both nullish so older
   traces still parse. `run_skills` records which skill versions each run used.
 - **Seed.** Test Quality Reviewer with `untested-branches`, `corner-case-checklist`,
-  `mock-discipline` linked in that order; `api-breaking-change` linked to General
-  Reviewer. `flaky-test-gate` is not seeded: it ships as
+  `mock-discipline` linked in that order; API Contract Reviewer with no skills:
+  its skills are created in the UI. `flaky-test-gate` is not seeded: it ships as
   `server/fixtures/skills/flaky-test-gate.zip` for the import walk-through.
 
 ## Acceptance criteria
@@ -90,9 +90,10 @@ it('charges the base fee', () => expect(shippingFee(3)).toBe(5));
 an existing route (for example `POST /orders` body `customerId` → `clientId`) and
 changes a path parameter from a number to a uuid, without updating callers.
 
-- `api-breaking-change` off: General Reviewer misses or underrates the change.
-- `api-breaking-change` on: it reports the breaking change at the route schema
-  line, names the old and new shape, and suggests a compatible path.
+- Skills off (all unchecked): API Contract Reviewer misses or underrates
+  the change.
+- Skills on: it reports the breaking change at the route schema line, names the
+  old and new shape, and suggests a compatible path.
 
 **Inspect the trace.** Open the run → Run trace → Prompt assembly. The skills
 block lists each injected skill with its own token count and the total added
