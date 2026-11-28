@@ -92,6 +92,20 @@
       "when": 1795876479781,
       "tag": "0012_quiet_the_initiative",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795892393149,
+      "tag": "0013_drop_legacy_convention_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795892458591,
+      "tag": "0014_conventions_extractor",
+      "breakpoints": true
     }
   ]
 }
