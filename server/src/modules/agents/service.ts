@@ -9,7 +9,7 @@ import type {
   ReviewStrategy,
 } from '@devdigest/shared';
 import { AgentsRepository } from './repository.js';
-import { toAgentDto, toAgentVersionDto } from './helpers.js';
+import { paginate, toAgentDto, toAgentVersionDto, type Page } from './helpers.js';
 
 /**
  * A2 — agents service. Business logic for the Agents tab + Agent Editor.
@@ -113,11 +113,15 @@ export class AgentsService {
    * undefined when the agent isn't in this workspace (the route maps that to 404)
    * so version snapshots can't be read across tenants.
    */
-  async listVersions(workspaceId: string, agentId: string): Promise<AgentVersion[] | undefined> {
+  async listVersions(
+    workspaceId: string,
+    agentId: string,
+    page: { limit?: number; offset?: number } = {},
+  ): Promise<Page<AgentVersion> | undefined> {
     const agent = await this.repo.getById(workspaceId, agentId);
     if (!agent) return undefined;
     const rows = await this.repo.listVersions(agentId);
-    return rows.map(toAgentVersionDto);
+    return paginate(rows.map(toAgentVersionDto), page);
   }
 
   /**

@@ -21,14 +21,20 @@ const VersionParams = z.object({
  *   GET    /agents                  → list (workspace-scoped)
  *   GET    /agents/:id              → one agent
  *   POST   /agents                  → create
- *   PUT    /agents/:id              → update / toggle enabled (versions config)
- *   GET    /agents/:id/versions     → config history (newest first)
+ *   PATCH  /agents/:id              → update / toggle enabled (versions config)
+ *   DELETE /agents/:id              → delete (204)
+ *   GET    /agents/:id/versions     → paginated config history (newest first)
  *   GET    /agents/:id/versions/:version → one config snapshot
  *   GET    /agents/:id/skills       → linked skills (ordered)
  *   POST   /agents/:id/skills       → set/reorder linked skills OR link one
  *   GET    /agents/:id/models       → dynamic model list for the agent's provider
  *   GET    /providers/:id/models    → dynamic model list for a provider (editor)
  */
+
+const VersionsQuery = z.object({
+  limit: z.coerce.number().int().optional(),
+  offset: z.coerce.number().int().optional(),
+});
 
 const CreateAgentBody = z.object({
   name: z.string().min(1),
@@ -106,7 +112,7 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
     return agent;
   });
 
-  app.put(
+  app.patch(
     '/agents/:id',
     { schema: { params: IdParams, body: UpdateAgentBody } },
     async (req) => {
@@ -117,19 +123,23 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
     },
   );
 
-  app.delete('/agents/:id', { schema: { params: IdParams } }, async (req) => {
+  app.delete('/agents/:id', { schema: { params: IdParams } }, async (req, reply) => {
     const { workspaceId } = await getContext(app.container, req);
     const ok = await service.delete(workspaceId, req.params.id);
     if (!ok) throw new NotFoundError('Agent not found');
-    return { ok: true };
+    return reply.status(204).send();
   });
 
-  app.get('/agents/:id/versions', { schema: { params: IdParams } }, async (req) => {
-    const { workspaceId } = await getContext(app.container, req);
-    const versions = await service.listVersions(workspaceId, req.params.id);
-    if (!versions) throw new NotFoundError('Agent not found');
-    return versions;
-  });
+  app.get(
+    '/agents/:id/versions',
+    { schema: { params: IdParams, querystring: VersionsQuery } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const versions = await service.listVersions(workspaceId, req.params.id, req.query);
+      if (!versions) throw new NotFoundError('Agent not found');
+      return versions;
+    },
+  );
 
   app.get(
     '/agents/:id/versions/:version',

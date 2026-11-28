@@ -1,6 +1,7 @@
 import type { Agent, AgentVersion, CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
 import { AgentVersionConfig } from '@devdigest/shared';
 import type { AgentRow, AgentVersionRow } from './repository.js';
+import { DEFAULT_VERSIONS_PAGE_SIZE, MAX_VERSIONS_PAGE_SIZE } from './constants.js';
 
 /**
  * Pure helpers for the agents module — DB row ⇄ DTO mapping and the
@@ -83,4 +84,27 @@ export function isConfigChange(
     (patch.repoIntel !== undefined && patch.repoIntel !== existing.repoIntel) ||
     patch.outputSchema !== undefined
   );
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  next_offset: number | null;
+}
+
+export function paginate<T>(
+  items: T[],
+  opts: { limit?: number; offset?: number } = {},
+): Page<T> {
+  const total = items.length;
+  const offset = opts.offset ?? 0;
+  let limit = opts.limit ?? DEFAULT_VERSIONS_PAGE_SIZE;
+  if (limit > MAX_VERSIONS_PAGE_SIZE) limit = MAX_VERSIONS_PAGE_SIZE;
+  if (offset >= total) return { items: [], total, next_offset: null };
+  const end = offset + limit;
+  return {
+    items: items.slice(offset, end),
+    total,
+    next_offset: end < total ? end : null,
+  };
 }
