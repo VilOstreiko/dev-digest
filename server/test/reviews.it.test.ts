@@ -147,7 +147,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     // a config change bumps version
     const updated = (
       await app.inject({
-        method: 'PUT',
+        method: 'PATCH',
         url: `/agents/${agent.id}`,
         payload: { system_prompt: 'Updated prompt.' },
       })

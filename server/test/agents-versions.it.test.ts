@@ -20,7 +20,7 @@ if (!hasDocker) {
 
 /**
  * Agent version history — the read path over `agent_versions` snapshots that
- * `POST/PUT /agents` already write. Covers: a fresh agent has v1, a config edit
+ * `POST/PATCH /agents` already write. Covers: a fresh agent has v1, a config edit
  * appends v2 (newest-first), single-version fetch, and the 404s (unknown agent,
  * unknown version, cross-workspace).
  */
@@ -59,7 +59,7 @@ d('GET /agents/:id/versions', () => {
 
     const res = await app.inject({ method: 'GET', url: `/agents/${agentId}/versions` });
     expect(res.statusCode).toBe(200);
-    const versions = res.json();
+    const versions = res.json().items;
     expect(versions).toHaveLength(1);
     expect(versions[0]).toMatchObject({
       agent_id: agentId,
@@ -78,7 +78,7 @@ d('GET /agents/:id/versions', () => {
 
     // A config-affecting change (model) bumps the version → snapshot v2.
     const updated = await app.inject({
-      method: 'PUT',
+      method: 'PATCH',
       url: `/agents/${agentId}`,
       payload: { model: 'gpt-4o' },
     });
@@ -87,7 +87,7 @@ d('GET /agents/:id/versions', () => {
 
     const versions = (
       await app.inject({ method: 'GET', url: `/agents/${agentId}/versions` })
-    ).json();
+    ).json().items;
     expect(versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
     expect(versions[0].config.model).toBe('gpt-4o');
     expect(versions[1].config.model).toBe('gpt-4o-mini');
@@ -100,11 +100,11 @@ d('GET /agents/:id/versions', () => {
       await app.inject({ method: 'POST', url: '/agents', payload: createBody })
     ).json().id as string;
 
-    await app.inject({ method: 'PUT', url: `/agents/${agentId}`, payload: { enabled: false } });
+    await app.inject({ method: 'PATCH', url: `/agents/${agentId}`, payload: { enabled: false } });
 
     const versions = (
       await app.inject({ method: 'GET', url: `/agents/${agentId}/versions` })
-    ).json();
+    ).json().items;
     expect(versions).toHaveLength(1);
     await app.close();
   });
@@ -114,11 +114,31 @@ d('GET /agents/:id/versions', () => {
     const agentId = (
       await app.inject({ method: 'POST', url: '/agents', payload: createBody })
     ).json().id as string;
-    await app.inject({ method: 'PUT', url: `/agents/${agentId}`, payload: { model: 'gpt-4o' } });
+    await app.inject({ method: 'PATCH', url: `/agents/${agentId}`, payload: { model: 'gpt-4o' } });
 
     const v1 = await app.inject({ method: 'GET', url: `/agents/${agentId}/versions/1` });
     expect(v1.statusCode).toBe(200);
     expect(v1.json()).toMatchObject({ version: 1, config: { model: 'gpt-4o-mini' } });
+    await app.close();
+  });
+
+  it('paginates versions with limit and offset', async () => {
+    const app = await makeApp();
+    const agentId = (
+      await app.inject({ method: 'POST', url: '/agents', payload: createBody })
+    ).json().id as string;
+    await app.inject({ method: 'PATCH', url: `/agents/${agentId}`, payload: { model: 'gpt-4o' } });
+    await app.inject({ method: 'PATCH', url: `/agents/${agentId}`, payload: { model: 'gpt-4.1' } });
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/agents/${agentId}/versions?limit=2&offset=0`,
+    });
+    expect(res.statusCode).toBe(200);
+    const page = res.json();
+    expect(page.total).toBe(3);
+    expect(page.items.map((v: { version: number }) => v.version)).toEqual([3, 2]);
+    expect(page.next_offset).toBe(2);
     await app.close();
   });
 
@@ -171,7 +191,7 @@ d('GET /agents/:id/versions', () => {
       .where(eq(t.workspaces.name, 'default'));
 
     // Owner can read; a different workspace is denied (undefined → 404 at route).
-    expect(await service.listVersions(otherWs!.id, foreign.id)).toHaveLength(1);
+    expect((await service.listVersions(otherWs!.id, foreign.id))?.items).toHaveLength(1);
     expect(await service.listVersions(defaultWs!, foreign.id)).toBeUndefined();
     expect(await service.getVersion(defaultWs!, foreign.id, 1)).toBeUndefined();
   });
