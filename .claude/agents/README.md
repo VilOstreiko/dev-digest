@@ -2,7 +2,7 @@
 
 Project subagents for DevDigest. This file is a map of the set: who does what, with which permissions, and what goes in and out. The agent files themselves hold the full instructions.
 
-All three are leaf agents: none of them can spawn other agents.
+All seven are leaf agents: none of them can spawn other agents.
 
 ## Overview
 
@@ -11,13 +11,17 @@ All three are leaf agents: none of them can spawn other agents.
 | [researcher](researcher.md) | Answers one concrete question from the repo or external sources | sonnet | no | A question in the prompt | Research report (`Mode: repo \| external \| both`) or "Needs clarification" |
 | [planner](planner.md) | Turns a task into a step-by-step Development Plan | opus | no | A task in the prompt | Development Plan (`Status: READY \| NEEDS_CLARIFICATION`), saved by the main session to `.claude/plans/<slug>.md` |
 | [implementer](implementer.md) | Executes an approved plan in `client/`, `server/`, `reviewer-core/` and verifies it | sonnet | yes, guarded | Path to `.claude/plans/<slug>.md` | Code and test changes in the working tree, plus an Implementation Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
+| [test-writer](test-writer.md) | Adds tests for existing code and proves they can fail | sonnet | yes, test files only, guarded | A plan path plus step IDs, or source files plus behaviours | Test files in the working tree, plus a Test Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
+| [architecture-reviewer](architecture-reviewer.md) | Reviews a diff for architectural integrity | opus | no, read-only Bash allowlist | A base ref, optionally the plan path and the implementer handoff | Architecture Review (`Verdict: CLEAN \| FINDINGS \| INCOMPLETE`) |
+| [plan-verifier](plan-verifier.md) | Checks the working tree against an approved plan, requirement by requirement | opus | no, read-only Bash allowlist | Path to `.claude/plans/<slug>.md`, optional specs and base ref | Plan Verification with a traceability matrix (`Status: VERIFIED \| GAPS \| BLOCKED`) |
+| [doc-writer](doc-writer.md) | Documents implemented changes under `docs/` and `<package>/docs/` | sonnet | yes, Markdown docs only, guarded | A plan path plus the implementation report, or material paths | Doc pages in the working tree, plus a Doc Report |
 
 ## Flow
 
 ```
-task ─▶ planner ─▶ .claude/plans/<slug>.md ─▶ user approves ─▶ implementer ─▶ report
-                                                                     │
-                     architecture & security review agents ◀─────────┘ ─▶ /pr-self-review ─▶ user commits
+task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [test-writer if tests missing]
+   ─▶ architecture-reviewer ∥ plan-verifier (∥ security review) ─▶ fixes via implementer
+   ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
 ```
 
 1. The main session sends the task to `planner`.
@@ -25,7 +29,9 @@ task ─▶ planner ─▶ .claude/plans/<slug>.md ─▶ user approves ─▶ i
 3. The user approves the plan or answers its open questions; answers are written into the same file.
 4. The main session passes the plan file path in the `implementer` prompt.
 5. The main session records the report's insight candidates with the `engineering-insights` skill.
-6. Architecture and security review run as separate agents, then `/pr-self-review`. The user commits.
+6. `test-writer` runs when the plan's tests are missing or a reviewer reports a coverage gap. It is also callable standalone.
+7. `architecture-reviewer` and `plan-verifier` run in parallel in fresh contexts, together with the security review. Fixes go back through `implementer`.
+8. `doc-writer` runs before `/pr-self-review`, because any later edit changes the gate fingerprint. Then the user commits.
 
 `researcher` stands outside this chain. Any session or the user calls it when a question needs evidence.
 
@@ -51,7 +57,7 @@ task ─▶ planner ─▶ .claude/plans/<slug>.md ─▶ user approves ─▶ i
 
 - **Responsibility:** execute the plan step by step and apply the rules of each step's skills. Cross-check every touched file against `routing.json`. Run typecheck, tests and `lint:arch` for each touched package, and fix its own failures (at most three attempts per check). Self-check the diff.
 - **Model:** `sonnet`. The plan already makes the design decisions; this agent executes them.
-- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash`; denied `Skill, Agent, NotebookEdit, WebSearch, WebFetch`. Bash and file edits pass through [the guard hook](#implementer-guard).
+- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash`; denied `Skill, Agent, NotebookEdit, WebSearch, WebFetch`. Bash and file edits pass through [the write guard](#guards).
 - **Preloaded skills:** the same ten as `planner`.
 - **Stops instead of expanding scope** when it would need:
   - a file the plan does not list;
@@ -59,6 +65,44 @@ task ─▶ planner ─▶ .claude/plans/<slug>.md ─▶ user approves ─▶ i
   - to work past a contradiction between the plan and the code.
 - **Output sections:** Steps (with skills applied), Deviations from plan, Verification (command, exit code, output tail), Pre-existing failures, Self-check, Insight candidates, Handoff to reviewers, Not done / open. Target length is about 1,000 words.
 - **Not responsible for:** architecture or security review, writing `INSIGHTS.md`, committing, pushing, editing the plan.
+
+## test-writer
+
+- **Responsibility:** write tests for code that already exists, following `TESTING.md` (one happy path plus the edge that matters), place them by package convention, show each new assertion failing once, and run the package checks.
+- **Model:** `sonnet`. The target and behaviours are given; this agent executes them.
+- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash`; denied `Skill, Agent, NotebookEdit, WebSearch, WebFetch`. The [write guard](#guards) with `--profile test-writer` allows edits only in test files and blocks snapshot updates and new dependencies.
+- **Preloaded skills:** the same ten as `planner`. For a test file it applies the union of the skills `routing.json` maps for the test file and for the file under test.
+- **Stops instead of expanding scope** when a source change is needed for testability (BLOCKED), when it finds a product defect (it keeps the failing test and reports PARTIAL), or after three failed fix attempts.
+- **Output sections:** Tests, Verification, Product defects found, Not covered and why (including e2e candidates), Insight candidates, Not done. Target length is about 800 words.
+- **Not responsible for:** production code, e2e flows, fixtures in `src/`, coverage targets, review.
+
+## architecture-reviewer
+
+- **Responsibility:** check the diff against the `onion-architecture` hard rules, the `lint:arch` results, module registration, client-to-route coverage, `vendor/shared` mirroring, client import and `fetch` boundaries and `reviewer-core` purity. Every finding needs `path:line`, a rule source and a quoted line, or it is dropped. `CLEAN` is a valid outcome.
+- **Model:** `opus`. Responsibility checks need judgment, not only import rules.
+- **Permissions:** `Read, Grep, Glob, Bash`; denied `Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch`. Read-only stands on three layers: no Write or Edit, the deny-by-default [read-only Bash guard](#guards), and the prompt.
+- **Preloaded skills:** `onion-architecture`, `frontend-ui-architecture`.
+- **Output sections:** Mechanical checks, Findings (numbered, severity `blocker | warning | nit`, tag `introduced | extends-legacy | pre-existing`), Not checked, Not found. Target length is about 1,000 words.
+- **Not responsible for:** security, style, test quality, plan conformance, fixing.
+
+## plan-verifier
+
+- **Responsibility:** enumerate every requirement of an approved plan (goal criteria, step files, tests and acceptance, constraints, scope exclusions, spec acceptance criteria), prove each with evidence, and list unplanned changes. It verifies Claude development plans; it is not the product's M6 Plan Verifier feature.
+- **Model:** `opus`. A false "met" defeats the agent.
+- **Permissions:** `Read, Grep, Glob, Bash`; denied `Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch`. Bash goes through the [read-only Bash guard](#guards).
+- **Preloaded skills:** none. It reads a step's named `SKILL.md` with Read only when a quoted rule needs context.
+- **Verdict rules:** `met` needs positive evidence; missing evidence is `not verifiable`. No recommendations. `VERIFIED` with zero gaps is a valid outcome, and the length of evidence never changes a verdict.
+- **Output sections:** Summary, Traceability matrix, Unplanned changes, Commands run, Not found. Target length is about 1,200 words.
+- **Not responsible for:** architecture or security judgement, suggesting improvements, editing the plan.
+
+## doc-writer
+
+- **Responsibility:** document implemented changes from what the code does, citing paths, linking to specs instead of copying them, and adding the index line in the same change. When the plan and the code differ, the code wins and the divergence is noted.
+- **Model:** `sonnet`.
+- **Permissions:** `Read, Grep, Glob, Edit, Write`; denied `Bash, NotebookEdit, Skill, Agent, WebSearch, WebFetch`. The [write guard](#guards) with `--profile doc-writer` allows Markdown only under `docs/` (not `docs/agent-prompts/`) and `<package>/docs/`.
+- **Preloaded skills:** `mermaid-diagram`.
+- **Output:** written files plus a Doc Report (files, section, diagrams, sources used, unverified claims, Not found). Target length is about 500 words. Conventions live in [`docs/README.md`](../../docs/README.md).
+- **Not responsible for:** `docs/agent-prompts/`, `INSIGHTS.md`, READMEs outside `docs/`, code.
 
 ## Sources behind planner and implementer
 
@@ -81,6 +125,45 @@ task ─▶ planner ─▶ .claude/plans/<slug>.md ─▶ user approves ─▶ i
 | Clarification gate and mandatory "Not found" section | *inference*, house style of [researcher.md](researcher.md) | `planner` Step 0, `implementer` plan gate |
 | Stop rules instead of widening scope | *inference* from Best practices | `implementer` Stop rules |
 
+Sources behind the four later agents were fetched on 2026-11-29. "Partial" means the page supports only the reworded claim given here.
+
+| Practice | Source | Status | Applied in |
+|----------|--------|--------|------------|
+| A fresh subagent reviews the diff without the author's reasoning | [Best practices](https://code.claude.com/docs/en/best-practices) | confirmed | `architecture-reviewer`, `plan-verifier` |
+| A reviewer with only `Read, Grep, Glob` is enforced read-only by Claude Code | Best practices | confirmed | the three read-only agents |
+| Review against a spec: check every requirement, report gaps, skip style | Best practices | confirmed | `plan-verifier` verdict rules |
+| "A reviewer that's asked to find problems will always find something" | Best practices | confirmed | `CLEAN` and `VERIFIED` as valid outcomes |
+| Report only verified findings | *inference* from the two rows above | inference | `architecture-reviewer` finding drop rule |
+| Bash in a read-only subagent can still write; use a hook | [Subagents](https://code.claude.com/docs/en/sub-agents) | confirmed | `readonly-bash-guard.mjs` |
+| Look at design first; mark optional points "Nit" | [Google eng-practices](https://google.github.io/eng-practices/review/reviewer/looking-for.html) | confirmed | `architecture-reviewer` severity |
+| Boundaries as named `forbidden` / `allowed` rules with severity | [dependency-cruiser rules](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md) | confirmed | severity scale `blocker / warning / nit` |
+| Fitness function: how close an architecture is to achieving an architectural aim | [Thoughtworks](https://www.thoughtworks.com/insights/articles/fitness-function-driven-development) | partial | mechanical checks of `architecture-reviewer` |
+| Architecture rules as TypeScript tests | [ArchUnitTS](https://github.com/LukasNiessen/ArchUnitTS) | confirmed | background |
+| Dependency policies enforced by ESLint | [eslint-plugin-boundaries](https://github.com/javierbrea/eslint-plugin-boundaries) | confirmed | background; the client has no boundary lint |
+| Code cannot depend on layers further out from the core | [Palermo, Onion Architecture](https://jeffreypalermo.com/2008/07/the-onion-architecture-part-1/) | confirmed | `architecture-reviewer` |
+| Features trace to acceptance criteria; checklists as tests for the spec | [spec-kit spec-driven.md](https://github.com/github/spec-kit/blob/main/spec-driven.md) | confirmed | `plan-verifier` |
+| Analysis is strictly read-only; coverage gaps and conflicts as findings | [spec-kit analyze.md](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md) | confirmed | `plan-verifier` |
+| Specs: requirements, design, tasks; EARS acceptance criteria | [Kiro specs](https://kiro.dev/docs/specs/), [feature specs](https://kiro.dev/docs/specs/feature-specs/) | confirmed | `plan-verifier` requirement IDs |
+| LLM judges have position, verbosity and self-enhancement biases | [Zheng et al.](https://arxiv.org/abs/2306.05685) | confirmed | evidence length never changes a verdict |
+| Mostly integration tests; do not chase coverage; fewer mocks | [Kent C. Dodds, Write tests](https://kentcdodds.com/blog/write-tests) | confirmed | `test-writer` |
+| Many unit tests, very few end-to-end | [Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) | confirmed | background; `TESTING.md` is authoritative |
+| Tests should resemble how the software is used | [Testing Library principles](https://testing-library.com/docs/guiding-principles/) | confirmed | `test-writer` |
+| Query priority: `getByRole` first | [Testing Library queries](https://testing-library.com/docs/queries/about/#priority) | confirmed | `test-writer` |
+| `inject`, app built separately from `listen` | [Fastify Testing](https://fastify.dev/docs/latest/Guides/Testing/) | confirmed | `test-writer` server tests |
+| Real services in throwaway containers instead of mocks | [Testcontainers](https://testcontainers.com/) | confirmed | `.it.test.ts` |
+| Fake timers and system time control | [Vitest vi](https://vitest.dev/api/vi.html) | confirmed | `test-writer` |
+| A surviving mutant probably means a missing test | [Stryker](https://stryker-mutator.io/docs/) | confirmed | the manual "see it fail" check; Stryker is not added |
+| Write a failing test first; give the agent a check to run | Best practices | confirmed | `test-writer` |
+| Do not remove or edit tests to pass; no hard-coding | [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) | confirmed | `test-writer` hard limits |
+| Four documentation types, kept distinct | [Diátaxis](https://diataxis.fr/) | partial (no verbatim "do not mix") | `doc-writer` |
+| ADR: one decision per record, sequential numbers, Context/Decision/Status/Consequences | [Nygard](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html), [adr.github.io](https://adr.github.io/) | confirmed | `docs/decisions/` |
+| C4 levels; code level is optional | [C4 model](https://c4model.com/diagrams/code) | confirmed | no code-level diagrams |
+| Mermaid in fenced code blocks | [GitHub docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) | confirmed | `doc-writer` |
+| Docs with code tools: Git, review, automated tests | [Write the Docs](https://www.writethedocs.org/guide/docs-as-code/) | confirmed | `doc-writer` |
+| "you", active voice, sentence-case headings | [Google developer style](https://developers.google.com/style/highlights) | confirmed | `doc-writer` style |
+
+Not found: a client boundary lint (none in `client/`, `reviewer-core/`, `e2e/`), `msw` and `@testing-library/user-event` in `client/package.json`, a test harness for `.claude/**/*.mjs` scripts. ISO/IEC/IEEE 29148 is paywalled and was dropped as a source.
+
 Rules taken from this repository:
 
 | Rule | Source | Applied in |
@@ -94,11 +177,19 @@ Rules taken from this repository:
 
 ## Skills
 
-`planner` and `implementer` preload the same implementation skills through `skills:`, so the plan is written against the rules the implementer applies:
+`planner`, `implementer` and `test-writer` preload the same implementation skills through `skills:`, so the plan is written against the rules the implementer and the test-writer apply:
 
 `onion-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `postgresql-table-design`, `frontend-ui-architecture`, `react-best-practices`, `next-best-practices`, `react-testing-library`, `zod`, `typescript-expert`. Together they are about 25k tokens per run.
 
-[`routing.json`](../skills/pr-self-review/routing.json) decides which of these skills apply to a given file.
+The other agents preload a subset:
+
+| Agent | Preloaded skills |
+|-------|------------------|
+| `architecture-reviewer` | `onion-architecture`, `frontend-ui-architecture` |
+| `plan-verifier` | none |
+| `doc-writer` | `mermaid-diagram` |
+
+[`routing.json`](../skills/pr-self-review/routing.json) decides which of the implementation skills apply to a given file.
 
 Skills deliberately not preloaded:
 
@@ -107,20 +198,34 @@ Skills deliberately not preloaded:
 | `security` | covered by the separate security review |
 | `engineering-insights` | the main session writes insights |
 | `pr-self-review` | manual invocation only |
-| `mermaid-diagram` | not used for code |
 
-When you add, rename or remove an implementation skill, update all three lists together: `routing.json`, the `skills:` list in `planner.md`, and the `skills:` list in `implementer.md`.
+When you add, rename or remove an implementation skill, update all four lists together: `routing.json`, and the `skills:` lists in `planner.md`, `implementer.md` and `test-writer.md`. Update `architecture-reviewer.md` too when the skill concerns architecture.
 
-## Implementer guard
+## Guards
 
-[`hooks/implementer-guard.mjs`](hooks/implementer-guard.mjs) runs as a `PreToolUse` hook only inside `implementer`. It blocks:
+Two `PreToolUse` hook scripts enforce limits that a prompt cannot. Both block with exit 2 and a reason on stderr.
+
+[`hooks/write-guard.mjs`](hooks/write-guard.mjs) takes `--profile implementer|test-writer|doc-writer`. Every profile blocks:
 
 - **Git and GitHub:** `git push`, `commit`, `reset --hard`, `checkout --`, `restore`, `clean`, `stash`, and any `gh` command.
 - **Database:** `db:migrate` and `db:seed` without a per-branch `devdigest_<branch>` `DATABASE_URL`.
 - **Protected files:** edits to `lint:arch` baselines, applied migrations, `migrations/meta/` and `client/src/vendor/ui/`.
 
-Test it by piping hook JSON into it:
+Extra rules per profile:
+
+- `test-writer`: Edit and Write only in `client/**/*.test.ts(x)`, `client/src/test/`, `server/test/` and `reviewer-core/test/`; Bash blocks `vitest -u` / `--update`, `pnpm add` and `npm install <name>`.
+- `doc-writer`: Edit and Write only in `docs/**/*.md` (not `docs/agent-prompts/`) and `<package>/docs/**/*.md`.
+
+[`hooks/readonly-bash-guard.mjs`](hooks/readonly-bash-guard.mjs) runs inside `architecture-reviewer` and `plan-verifier` and denies by default. Every segment of a command (split on `&&`, `||`, `;`, `|`) must match the allowlist: `cd`, read-only `git` subcommands, `lint:arch`, `typecheck`, `test` and `vitest run` commands, `depcruise --output-type err`, and `ls`, `cat`, `rg`, `grep`, `wc`, `head`, `tail`, `diff`, `cmp`, `find`. It rejects output redirection, `tee`, command substitution, `xargs`, `sed -i`, `find -delete|-exec`, `lint:arch:baseline`, `--update`, `-u`, `db:*` and any install. Allowed test runners can still write caches or start containers outside the repository tree; that is accepted.
+
+Test them by piping hook JSON into them:
 
 ```sh
-echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | node .claude/agents/hooks/implementer-guard.mjs; echo $?
+echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | node .claude/agents/hooks/write-guard.mjs --profile test-writer; echo $?
+echo '{"tool_name":"Bash","tool_input":{"command":"pnpm lint:arch:baseline"}}' | node .claude/agents/hooks/readonly-bash-guard.mjs; echo $?
 ```
+
+Gotchas when changing the guards:
+
+- Run scripted guard tests with `bash`, not `zsh`. zsh does not word-split an unquoted `$var`, so `node write-guard.mjs $args` with `args="--profile test-writer"` passes one argument, the guard falls back to the default profile, and the test reports false passes.
+- `--output-to` and `--output-type` share a prefix. The rule that rejects depcruise file output needs a `(?!-type)` lookahead, or it also blocks the allowed `--output-type err`.

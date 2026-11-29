@@ -42,4 +42,4 @@ Each skill has:
 - `examples.md` — Code examples showing good/bad patterns (recommended)
 - `references.md` — Sources and rationale (optional)
 
-A new implementation skill must also be added to `pr-self-review/routing.json` and to the `skills:` list of both `planner` and `implementer` in `.claude/agents/` (see [../agents/README.md](../agents/README.md)).
+A new implementation skill must also be added to `pr-self-review/routing.json` and to the `skills:` list of `planner`, `implementer` and `test-writer` in `.claude/agents/` (see [../agents/README.md](../agents/README.md)).
