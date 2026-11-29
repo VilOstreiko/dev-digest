@@ -20,7 +20,7 @@ hooks:
     - matcher: "Bash|Edit|Write"
       hooks:
         - type: command
-          command: node "$CLAUDE_PROJECT_DIR/.claude/agents/hooks/implementer-guard.mjs"
+          command: node "$CLAUDE_PROJECT_DIR/.claude/agents/hooks/write-guard.mjs" --profile implementer
 ---
 
 # Implementer

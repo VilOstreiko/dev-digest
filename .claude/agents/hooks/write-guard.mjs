@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { relative, isAbsolute } from "node:path";
 
+const PROFILES = new Set(["implementer", "test-writer", "doc-writer"]);
+const profileFlag = process.argv.indexOf("--profile");
+const profile = profileFlag === -1 ? "implementer" : process.argv[profileFlag + 1];
+
+if (!PROFILES.has(profile)) {
+  process.stderr.write(`write-guard: unknown profile ${String(profile)}\n`);
+  process.exit(2);
+}
+
 const BASH_RULES = [
   [/(^|[\s;&|(])git\s+push\b/, "git push is the user's action"],
   [/(^|[\s;&|(])git\s+commit\b/, "commits are made by the user or the main session"],
@@ -9,7 +18,13 @@ const BASH_RULES = [
   [/(^|[\s;&|(])git\s+restore\b/, "git restore discards work"],
   [/(^|[\s;&|(])git\s+clean\b/, "git clean deletes files"],
   [/(^|[\s;&|(])git\s+stash\b/, "the stash stack is shared across worktrees"],
-  [/(^|[\s;&|(])gh\s/, "GitHub actions are outside the implementer's scope"],
+  [/(^|[\s;&|(])gh\s/, "GitHub actions are outside this agent's scope"],
+];
+
+const TEST_WRITER_BASH_RULES = [
+  [/\bvitest\b.*(\s-u\b|\s--update\b)/, "snapshot updates rewrite expectations instead of testing them"],
+  [/(^|[\s;&|(])pnpm\s+add\b/, "adding dependencies is out of scope"],
+  [/(^|[\s;&|(])npm\s+(i|install)\s+[^-\s]/, "adding dependencies is out of scope"],
 ];
 
 const PROTECTED_PATHS = [
@@ -19,8 +34,21 @@ const PROTECTED_PATHS = [
   [/^client\/src\/vendor\/ui\//, "the UI kit is out of scope unless the task is about the kit"],
 ];
 
+const ALLOWED_PATHS = {
+  "test-writer": [
+    /^client\/.+\.test\.(ts|tsx)$/,
+    /^client\/src\/test\//,
+    /^server\/test\//,
+    /^reviewer-core\/test\//,
+  ],
+  "doc-writer": [
+    /^docs\/(?!agent-prompts\/).+\.md$/,
+    /^(server|client|reviewer-core|e2e)\/docs\/.+\.md$/,
+  ],
+};
+
 function block(reason) {
-  process.stderr.write(`implementer-guard: blocked — ${reason}. Report it in the Implementation Report instead.\n`);
+  process.stderr.write(`${profile}: blocked by write-guard — ${reason}. Report it in your report instead.\n`);
   process.exit(2);
 }
 
@@ -30,7 +58,8 @@ function repoPath(filePath) {
 }
 
 function checkBash(command) {
-  for (const [pattern, reason] of BASH_RULES) {
+  const rules = profile === "test-writer" ? [...BASH_RULES, ...TEST_WRITER_BASH_RULES] : BASH_RULES;
+  for (const [pattern, reason] of rules) {
     if (pattern.test(command)) block(reason);
   }
   if (/\bdb:(migrate|seed)\b/.test(command) && !/DATABASE_URL=\S*devdigest_[\w-]+/.test(command)) {
@@ -42,6 +71,10 @@ function checkFile(toolName, filePath) {
   const path = repoPath(filePath);
   for (const [pattern, reason] of PROTECTED_PATHS) {
     if (pattern.test(path)) block(reason);
+  }
+  const allowed = ALLOWED_PATHS[profile];
+  if (allowed && !allowed.some((pattern) => pattern.test(path))) {
+    block(`${path} is outside the paths this profile may write`);
   }
   if (toolName === "Edit" && /^server\/src\/db\/migrations\/[^/]+\.sql$/.test(path)) {
     block("applied migrations are never edited; change the schema and run pnpm db:generate");
