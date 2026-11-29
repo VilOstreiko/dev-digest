@@ -5,22 +5,63 @@
     "headingPrefix": "Conventions in ",
     "repoFallback": "repo",
     "subtitle": "Scan the cloned repo to surface house-rules — each backed by evidence you can turn into a Skill.",
+    "scanSummary": "Detected from {count, plural, one {# sample file} other {# sample files}} · last scan {when}",
     "scanning": "Scanning…",
     "rescan": "Re-scan",
     "runExtraction": "Run extraction",
     "extractionFailed": "Extraction failed",
+    "dismiss": "Dismiss",
     "loadError": "Could not load conventions.",
+    "retry": "Retry",
     "empty": {
       "title": "No conventions extracted yet",
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "noCandidates": "The last scan found no conventions with verified evidence. Try again after the repo changes.",
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "acceptedCount": "{accepted} of {total} accepted",
+    "deselectAll": "Deselect all",
+    "createSkill": "Create skill",
+    "extracted": "{added, plural, =0 {No new conventions} one {# new convention} other {# new conventions}} · {merged} merged · {dropped} without evidence · {skipped} already known"
   },
   "card": {
     "confidence": "Confidence",
+    "accept": "Accept",
     "accepted": "Accepted",
-    "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "reject": "Reject",
+    "rejected": "Rejected",
+    "undo": "Undo",
+    "editRule": "Edit rule",
+    "ruleLabel": "Convention rule",
+    "save": "Save",
+    "cancel": "Cancel",
+    "ruleTaken": "Another convention already has this rule.",
+    "updateFailed": "Could not update the convention.",
+    "evidence": {
+      "openOnGitHub": "Open {path} on GitHub",
+      "copy": "Copy snippet",
+      "copied": "Copied",
+      "remove": "Remove this evidence",
+      "showMore": "{count, plural, one {Show # more} other {Show # more}}",
+      "showLess": "Show less"
+    }
+  },
+  "skillModal": {
+    "title": "Create skill from conventions",
+    "updateTitle": "Update skill from conventions",
+    "banner": "Merged from {count, plural, one {# accepted convention} other {# accepted conventions}} in {repo}. Everything below is editable before you save.",
+    "enabled": "Enabled",
+    "enabledHint": "Whether this block is added to agents' prompts.",
+    "savesAsNew": "Saved as v1 · added to Skills Lab",
+    "savesAsVersion": "Saved as v{version} of the existing skill",
+    "cancel": "Cancel",
+    "submit": "Create skill",
+    "submitUpdate": "Save new version",
+    "saving": "Saving…",
+    "loading": "Building the skill draft…",
+    "loadError": "Could not build the skill draft.",
+    "nameTaken": "A skill with this name already exists.",
+    "created": "Skill {name} saved. Link it to an agent in the agent's Skills tab."
   }
 }

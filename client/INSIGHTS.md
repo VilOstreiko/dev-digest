@@ -34,6 +34,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 ## Recurring Errors & Fixes
 
+- 2026-11-28 — `IntlError: ENVIRONMENT_FALLBACK: The \`now\` parameter wasn't provided` comes from next-intl `useFormatter().relativeTime(date)` without a second argument: the app configures no global `now`. Tests still pass but log it, and the browser risks a hydration mismatch. Pass `now` from `useNow({ updateInterval })`. (`client/src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx` · `useNow`)
+
 - 2026-11-22 — React's `Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)` also fires for `borderColor`/`borderWidth`, not only `border`: both are four-side shorthands. With a side override, write every side as its own longhand. It only shows when the shorthand's value changes, e.g. `focused` flipping after a filter change resets `focusIdx`. (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts` · `s.card`)
 
 ## Session Notes

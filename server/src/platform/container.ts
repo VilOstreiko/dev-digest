@@ -33,6 +33,9 @@ import { ZipArchiveReader } from '../adapters/archive/zip.js';
 import { SkillsRepository } from '../modules/skills/repository.js';
 import { SkillsService } from '../modules/skills/service.js';
 import { MAX_ARCHIVE_ENTRIES } from '../modules/skills/constants.js';
+import { ConventionsRepository } from '../modules/conventions/repository.js';
+import { ConventionsService } from '../modules/conventions/service.js';
+import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -80,6 +83,7 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _skillsService?: SkillsService;
+  private _conventionsService?: ConventionsService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -109,6 +113,27 @@ export class Container {
     return (this._skillsService ??= new SkillsService(
       new SkillsRepository(this.db),
       new ZipArchiveReader(MAX_ARCHIVE_ENTRIES),
+    ));
+  }
+
+  get conventionsService(): ConventionsService {
+    return (this._conventionsService ??= new ConventionsService(
+      new ConventionsRepository(this.db),
+      {
+        readFile: async (repo, path) => {
+          try {
+            return await this.git.readFile(repo, path);
+          } catch {
+            return null;
+          }
+        },
+        currentHead: (repo) => this.git.currentHead(repo),
+      },
+      (repoId, n) => this.repoIntel.getConventionSamples(repoId, n),
+      async (workspaceId) => {
+        const choice = await resolveFeatureModel(this, workspaceId, 'conventions');
+        return { provider: choice.provider, model: choice.model, llm: await this.llm(choice.provider) };
+      },
     ));
   }
 

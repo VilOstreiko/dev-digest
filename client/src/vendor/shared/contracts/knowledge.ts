@@ -204,15 +204,81 @@ export const CommunitySkill = z.object({
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
 // ---- Conventions ----
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
+export const ConventionEvidence = z.object({
+  id: z.string(),
+  path: z.string(),
+  start_line: z.number().int().positive(),
+  end_line: z.number().int().positive(),
+  snippet: z.string(),
+  commit_sha: z.string(),
+});
+export type ConventionEvidence = z.infer<typeof ConventionEvidence>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
+  repo_id: z.string(),
   rule: z.string(),
-  evidence_path: z.string(),
-  evidence_snippet: z.string(),
+  status: ConventionStatus,
   confidence: z.number().min(0).max(1),
-  accepted: z.boolean(),
+  evidence: z.array(ConventionEvidence),
+  created_at: z.string(),
+  updated_at: z.string(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+export const ConventionScanSummary = z.object({
+  created_at: z.string(),
+  commit_sha: z.string(),
+  sample_files: z.number().int(),
+  model: z.string(),
+});
+export type ConventionScanSummary = z.infer<typeof ConventionScanSummary>;
+
+export const ConventionsList = z.object({
+  repo_full_name: z.string(),
+  candidates: z.array(ConventionCandidate),
+  last_scan: ConventionScanSummary.nullable(),
+});
+export type ConventionsList = z.infer<typeof ConventionsList>;
+
+export const ConventionPatch = z
+  .object({
+    rule: z.string().trim().min(1).max(500).optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((p) => p.rule !== undefined || p.status !== undefined, {
+    message: 'Provide rule or status',
+  });
+export type ConventionPatch = z.infer<typeof ConventionPatch>;
+
+export const ConventionsStatusInput = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+  status: ConventionStatus,
+});
+export type ConventionsStatusInput = z.infer<typeof ConventionsStatusInput>;
+
+export const ExtractResult = z.object({
+  added: z.number().int(),
+  merged_duplicates: z.number().int(),
+  dropped_unverified: z.number().int(),
+  skipped_existing: z.number().int(),
+  sample_files: z.number().int(),
+});
+export type ExtractResult = z.infer<typeof ExtractResult>;
+
+export const ConventionsSkillDraft = z.object({
+  name: z.string(),
+  description: z.string(),
+  type: SkillType,
+  body: z.string(),
+  accepted_count: z.number().int(),
+  existing_skill_id: z.string().nullable(),
+  existing_skill_version: z.number().int().nullable(),
+});
+export type ConventionsSkillDraft = z.infer<typeof ConventionsSkillDraft>;
 
 // ---- Agents ----
 export const Provider = z.enum(['openai', 'anthropic', 'openrouter']);

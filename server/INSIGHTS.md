@@ -13,9 +13,13 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 ## What Doesn't Work
 
+- 2026-11-28 — `pnpm db:generate` hangs forever (no output, even with `< /dev/null`) when one table both drops and adds columns in the same schema diff: drizzle-kit opens an interactive "created or renamed?" prompt that needs a TTY. Split the change instead: first commit the schema with only the drops and generate, then add the new columns/tables and generate again (two migrations, both fully generated — that is how 0013 + 0014 were made). (`src/db/migrations/0013_drop_legacy_convention_columns.sql` · `drizzle.config.ts`)
+
 - 2026-11-27 — Symlinking `server/node_modules` (or `reviewer-core/node_modules`) into another worktree breaks `pnpm lint:arch`: dependency-cruiser resolves through the symlink to absolute paths outside the repo (`../../../../Users/.../node_modules/drizzle-orm/index.d.ts`), so none of the 23 baselined violations match and every one reports as new. Install for real with `pnpm install --frozen-lockfile --offline` (store hardlinks, seconds) instead. Also, the `node_modules/` gitignore pattern does not match a symlink, so it shows up as untracked. (`server/.dependency-cruiser-known-violations.json` · `lint:arch:imports`)
 
 ## Codebase Patterns
+
+- 2026-11-28 — `lint:arch` rule `onion-domain-pure` forbids `modules/<m>/domain.ts` from importing its own `constants.ts` (only own domain files, `platform/errors.ts`, `@devdigest/shared`, zod are allowed). Pass limits into domain functions as parameters from the service instead. Typecheck and tests stay green, so only `pnpm -s lint:arch:imports` catches it. (`src/modules/conventions/domain.ts` · `locateSnippet`)
 
 - 2026-11-21 — Fields added to `RunStats` must be `.nullish()`: `getRunTrace` returns the stored `run_traces.trace` jsonb without parsing, so traces written before the field existed come back without it. Per-run cost was removed once on purpose (`d45ab0d`, migration 0009) and restored in 0010; `git show d45ab0d` maps every place the cost goes through. (`server/src/modules/reviews/repository/run.repo.ts` · `getRunTrace`)
 

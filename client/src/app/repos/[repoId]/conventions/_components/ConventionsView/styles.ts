@@ -1,0 +1,36 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  page: {
+    maxWidth: 1180,
+    margin: "0 auto",
+    padding: "32px 28px 48px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
+  } satisfies CSSProperties,
+  header: { display: "flex", alignItems: "flex-start", gap: 16 } satisfies CSSProperties,
+  titleWrap: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  title: { margin: 0, fontSize: 26, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
+  repo: { color: "var(--accent-text)" } satisfies CSSProperties,
+  subtitle: { margin: "6px 0 0", fontSize: 14, color: "var(--text-secondary)" } satisfies CSSProperties,
+  toolbar: { display: "flex", alignItems: "center", gap: 14 } satisfies CSSProperties,
+  count: { fontSize: 13.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  spacer: { flex: 1 } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
+  banner: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "10px 14px",
+    borderRadius: 8,
+    border: "1px solid var(--crit)",
+    background: "var(--crit-bg)",
+    color: "var(--text-primary)",
+    fontSize: 13,
+  } satisfies CSSProperties,
+  bannerIcon: { color: "var(--crit)", flexShrink: 0 } satisfies CSSProperties,
+  bannerText: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  muted: { fontSize: 13.5, color: "var(--text-secondary)" } satisfies CSSProperties,
+  centered: { paddingTop: 72 } satisfies CSSProperties,
+} as const;
