@@ -29,6 +29,10 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { ZipArchiveReader } from '../adapters/archive/zip.js';
+import { SkillsRepository } from '../modules/skills/repository.js';
+import { SkillsService } from '../modules/skills/service.js';
+import { MAX_ARCHIVE_ENTRIES } from '../modules/skills/constants.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -75,6 +79,7 @@ export class Container {
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
+  private _skillsService?: SkillsService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -98,6 +103,13 @@ export class Container {
 
   get reviewRepo(): ReviewRepository {
     return (this._reviewRepo ??= new ReviewRepository(this.db));
+  }
+
+  get skillsService(): SkillsService {
+    return (this._skillsService ??= new SkillsService(
+      new SkillsRepository(this.db),
+      new ZipArchiveReader(MAX_ARCHIVE_ENTRIES),
+    ));
   }
 
   get codeIndex(): CodeIndex {

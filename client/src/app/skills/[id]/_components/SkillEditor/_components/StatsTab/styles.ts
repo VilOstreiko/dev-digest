@@ -1,0 +1,42 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  wrap: { maxWidth: 1100 } satisfies CSSProperties,
+  metrics: { display: "flex", gap: 14, marginBottom: 18 } satisfies CSSProperties,
+  panels: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 } satisfies CSSProperties,
+  panel: {
+    padding: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    background: "var(--bg-elevated)",
+  } satisfies CSSProperties,
+  panelTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+    marginBottom: 14,
+  } satisfies CSSProperties,
+  agentRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "10px 12px",
+    borderRadius: 7,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    marginBottom: 8,
+  } satisfies CSSProperties,
+  agentIcon: { color: "var(--accent)" } satisfies CSSProperties,
+  agentName: { flex: 1, fontSize: 14, fontWeight: 600 } satisfies CSSProperties,
+  open: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  muted: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+  decided: { fontSize: 12, color: "var(--text-muted)", marginTop: 10 } satisfies CSSProperties,
+} as const;

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CiFailOn, Provider, ReviewStrategy } from '@devdigest/shared';
+import { CiFailOn, Provider, ReviewStrategy, SetAgentSkillsBody } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -24,8 +24,10 @@ const VersionParams = z.object({
  *   PUT    /agents/:id              → update / toggle enabled (versions config)
  *   GET    /agents/:id/versions     → config history (newest first)
  *   GET    /agents/:id/versions/:version → one config snapshot
- *   GET    /agents/:id/skills       → linked skills (ordered)
+ *   GET    /agents/:id/skills       → linked skills (ordered, with skill summary)
+ *   PUT    /agents/:id/skills       → replace linked skills (order + per-link enabled)
  *   POST   /agents/:id/skills       → set/reorder linked skills OR link one
+ *   DELETE /agents/:id/skills/:skillId → unlink one skill
  *   GET    /agents/:id/models       → dynamic model list for the agent's provider
  *   GET    /providers/:id/models    → dynamic model list for a provider (editor)
  */
@@ -57,6 +59,8 @@ const UpdateAgentBody = z.object({
 });
 
 /** Either set the whole ordered set (`skill_ids`) or link one (`skill_id`). */
+const SkillLinkParams = z.object({ id: z.string().uuid(), skillId: z.string().uuid() });
+
 const SetSkillsBody = z
   .object({
     skill_ids: z.array(z.string().uuid()).optional(),
@@ -144,10 +148,32 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
 
   app.get('/agents/:id/skills', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(app.container, req);
-    const agent = await service.get(workspaceId, req.params.id);
-    if (!agent) throw new NotFoundError('Agent not found');
-    return service.skillLinks(req.params.id);
+    const links = await service.linkedSkills(workspaceId, req.params.id);
+    if (!links) throw new NotFoundError('Agent not found');
+    return links;
   });
+
+  app.put(
+    '/agents/:id/skills',
+    { schema: { params: IdParams, body: SetAgentSkillsBody } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const links = await service.setSkills(workspaceId, req.params.id, req.body.links);
+      if (!links) throw new NotFoundError('Agent not found');
+      return links;
+    },
+  );
+
+  app.delete(
+    '/agents/:id/skills/:skillId',
+    { schema: { params: SkillLinkParams } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const ok = await service.unlinkSkill(workspaceId, req.params.id, req.params.skillId);
+      if (!ok) throw new NotFoundError('Agent not found');
+      return { ok: true };
+    },
+  );
 
   app.post(
     '/agents/:id/skills',
@@ -157,7 +183,11 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
       const body = req.body;
       const links =
         body.skill_ids !== undefined
-          ? await service.setSkills(workspaceId, req.params.id, body.skill_ids)
+          ? await service.setSkills(
+              workspaceId,
+              req.params.id,
+              body.skill_ids.map((skill_id) => ({ skill_id, enabled: true })),
+            )
           : await service.linkSkill(workspaceId, req.params.id, body.skill_id!, body.order);
       if (!links) throw new NotFoundError('Agent not found');
       return links;

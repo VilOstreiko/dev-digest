@@ -16,6 +16,7 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 - 2026-11-22 — A fixed hover card that closes on `window` `scroll` in the capture phase also closes on its own inner scroll and scrollbar drags; skip events whose target is inside the card. A focusable trigger (`tabIndex=0`) that closes on `blur` also closes when the user clicks the card's scrollbar; ignore blur while the pointer is over the trigger or the card. (`client/src/components/findings-summary/SeverityCounters.tsx` · `closeOnOuterScroll`, `blur`)
 - 2026-11-27 — The model chip's background is invalid CSS for any model missing from `MODEL_COLOR`, which covers only gpt-4.1/gpt-4o/gpt-4o-mini/o1. `modelColor` falls back to `"var(--text-secondary)"`, and `modelChip` appends `"1a"`, producing `var(--text-secondary)1a`, so the chip renders with no background. This hits every seeded agent (`deepseek/deepseek-v4-flash`). Fix with `color-mix(in srgb, <color> 10%, transparent)` instead of hex-suffix alpha, and add entries for the seeded models. (`client/src/app/agents/_components/AgentCard/styles.ts` · `modelChip`, `AgentCard/helpers.ts` · `modelColor`)
 - 2026-11-27 — Some PR-page strings are hard-coded English despite the next-intl rule: the tab labels "Overview" / "Agent runs" / "Files changed" and the "No findings yet" empty state. Do not copy these neighbours. Put new strings in `messages/en/prReview.json`. (`PrDetailHeader.tsx` · `tabs`, `FindingsTab.tsx` · `EmptyState title`)
+- 2026-11-28 — A `SearchableSelect` dropdown in the agent editor showed only its search box and no options. The options were in the DOM, but the editor body had its own `overflow: auto` and was only as tall as its content, so it clipped the absolutely positioned popup. `[id]/page.tsx` already wraps the editor in a scrolling div, so the fix was to drop `overflow` from the body. Check that ancestor before adding a portal. In jsdom tests this passes, so only a browser shows it. (`client/src/app/agents/[id]/_components/AgentEditor/styles.ts` · `body`)
 
 ## Codebase Patterns
 
@@ -24,6 +25,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 - 2026-11-27 — Import style is mixed: about 28 files use 3+ level `../` chains and about 11 use the `@/` alias. `lib/hooks/index.ts` is an `export *` barrel over 5 domain modules, and some files import through it. In evals, agents copied both habits by default. New code should import `@/lib/hooks/<domain>` and `@/components/<name>` directly. (`client/src/lib/hooks/index.ts`, `AgentCard.tsx` · `useDeleteAgent` import)
 
 ## Tool & Library Notes
+
+- 2026-11-28 — The UI kit `Donut` legend always formats values as dollars (`$52.00`), so it cannot show counts such as findings per category; the skill Stats tab uses a bar list instead. Use `Donut` only for money, or change the kit in a separate UI-kit task. (`client/src/vendor/ui/charts/Donut.tsx` · legend)
 
 - 2026-11-22 — jsdom does not split a shorthand that contains `var()` (e.g. `border: 1px solid var(--crit)`) into longhands, so `toHaveStyle({ borderColor: "var(--crit)" })` fails even when the browser renders correctly. Write longhands (`borderWidth`/`borderStyle`/`borderColor`) when a test needs to assert one of them. (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/styles.ts` · `s.pill`)
 

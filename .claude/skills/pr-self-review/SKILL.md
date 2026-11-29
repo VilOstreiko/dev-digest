@@ -1,6 +1,7 @@
 ---
 name: pr-self-review
 description: Pre-PR gate for DevDigest. Reviews every local change on the branch (committed, staged, unstaged, untracked) against origin/main by routing each changed file to the project skills that own it (frontend skills on client/, onion/fastify/drizzle/postgres on server/ and reviewer-core/, security and typescript as fallback), runs typecheck and lint:arch, verifies every critical finding, and writes a PASS/BLOCK verdict that a hook enforces on `gh pr create`. Use it before opening any pull request and whenever the user says "self review", "review my changes", "check my diff", "is this ready for a PR", "can I open a PR", "run the pre-PR check", or a `gh pr create` was blocked by the self-review gate, even if they do not name the skill.
+disable-model-invocation: true
 ---
 
 # PR self-review

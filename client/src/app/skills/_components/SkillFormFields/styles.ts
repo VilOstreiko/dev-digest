@@ -1,0 +1,45 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  editor: {
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border-strong)",
+    borderRadius: 8,
+    background: "var(--bg-elevated)",
+    overflow: "hidden",
+  } satisfies CSSProperties,
+  editorHeader: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "9px 12px",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: "var(--border)",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
+  fileIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
+  fileName: { fontSize: 13, fontWeight: 600, color: "var(--text-primary)" } satisfies CSSProperties,
+  unsaved: {
+    fontSize: 11,
+    fontWeight: 600,
+    padding: "1px 8px",
+    borderRadius: 4,
+    color: "var(--text-secondary)",
+    background: "var(--bg-hover)",
+  } satisfies CSSProperties,
+  tokens: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  textarea: {
+    display: "block",
+    width: "100%",
+    resize: "vertical",
+    padding: "12px 14px",
+    border: "none",
+    outline: "none",
+    background: "transparent",
+    color: "var(--text-primary)",
+    fontSize: 13,
+    lineHeight: 1.6,
+  } satisfies CSSProperties,
+} as const;

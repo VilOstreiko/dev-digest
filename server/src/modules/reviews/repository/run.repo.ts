@@ -183,6 +183,21 @@ export async function saveRunTrace(db: Db, runId: string, trace: RunTrace): Prom
     .onConflictDoUpdate({ target: t.runTraces.runId, set: { trace } });
 }
 
+export interface RunSkillInsert {
+  skillId: string | null;
+  skillName: string;
+  skillVersion: number;
+  tokens: number;
+}
+
+export async function saveRunSkills(db: Db, runId: string, skills: RunSkillInsert[]): Promise<void> {
+  if (skills.length === 0) return;
+  await db
+    .insert(t.runSkills)
+    .values(skills.map((s, position) => ({ runId, position, ...s })))
+    .onConflictDoNothing();
+}
+
 export async function getRunTrace(db: Db, runId: string): Promise<RunTrace | undefined> {
   const [row] = await db.select().from(t.runTraces).where(eq(t.runTraces.runId, runId));
   return row ? (row.trace as RunTrace) : undefined;

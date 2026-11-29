@@ -179,6 +179,10 @@ export class ReviewRepository {
     return runRepo.saveRunTrace(this.db, runId, trace);
   }
 
+  saveRunSkills(runId: string, skills: runRepo.RunSkillInsert[]): Promise<void> {
+    return runRepo.saveRunSkills(this.db, runId, skills);
+  }
+
   getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, runId);
   }

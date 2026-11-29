@@ -45,6 +45,8 @@
     "prompt": {
       "system": "System",
       "skills": "Skills (dynamic)",
+      "skillsTitle": "Skills — {count, plural, one {# block} other {# blocks}} · ~{tokens} tokens",
+      "skillBlock": "{name} · v{version} · {tokens} tokens",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
       "specs": "Project context (dynamic)",
@@ -68,7 +70,7 @@
     "running": "running",
     "completed": "completed",
     "copyRawOutput": "Copy raw output",
-  "copied": "Copied!",
+    "copied": "Copied!",
     "tracePending": "Trace is written when the run completes — see the Live log tab.",
     "loadingTrace": "Loading trace…",
     "noTrace": "No trace available yet."

@@ -4,7 +4,7 @@
  * truncation, and ordering (before the diff).
  */
 import { describe, it, expect } from 'vitest';
-import { assemblePrompt } from '../src/prompt.js';
+import { assemblePrompt, renderSkillBlock } from '../src/prompt.js';
 
 function userOf(parts: Parameters<typeof assemblePrompt>[0]): string {
   const { messages } = assemblePrompt(parts);
@@ -62,5 +62,31 @@ describe('assemblePrompt — ## PR description', () => {
       prDescription: 'x'.repeat(10_000),
     });
     expect((assembly.pr_description as string).length).toBe(4000);
+  });
+});
+
+describe('assemblePrompt — ## Skills / rules', () => {
+  it('renders skill blocks in the given order, before the diff', () => {
+    const a = renderSkillBlock({ name: 'first', description: 'Flag A.', body: 'Body A' });
+    const b = renderSkillBlock({ name: 'second', description: '', body: 'Body B' });
+    const { messages, assembly } = assemblePrompt({ system: 'sys', diff: 'DIFF', skills: [a, b] });
+    const user = messages[1]!.content;
+    expect(user).toContain('## Skills / rules');
+    expect(user.indexOf('### Skill: first')).toBeLessThan(user.indexOf('### Skill: second'));
+    expect(user.indexOf('### Skill: second')).toBeLessThan(user.indexOf('## Diff to review'));
+    expect(assembly.skills).toBe(`${a}\n\n${b}`);
+  });
+
+  it('renders the description as a quoted directive and omits it when empty', () => {
+    expect(renderSkillBlock({ name: 'x', description: 'Flag\nuntested branches.', body: ' B ' })).toBe(
+      '### Skill: x\n> Flag untested branches.\n\nB',
+    );
+    expect(renderSkillBlock({ name: 'x', description: '  ', body: 'B' })).toBe('### Skill: x\n\nB');
+  });
+
+  it('omits the section when there are no skills', () => {
+    const { messages, assembly } = assemblePrompt({ system: 'sys', diff: 'DIFF', skills: [] });
+    expect(messages[1]!.content).not.toContain('## Skills / rules');
+    expect(assembly.skills).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count, plural, one {# skill} other {# skills}}"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
@@ -91,7 +91,14 @@
     "title": "Skills",
     "enabledCount": "{linked} of {total} enabled",
     "filterPlaceholder": "Filter skills…",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach."
+    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Drag to reorder.",
+    "empty": "No skills in this workspace yet. Create or import one on the Skills page.",
+    "noMatch": "No skills match the filter.",
+    "loadError": "Could not load this agent's skills.",
+    "drag": "Drag to reorder",
+    "toggle": "Use this skill in this agent",
+    "globallyOff": "disabled globally",
+    "saved": "Skills updated."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

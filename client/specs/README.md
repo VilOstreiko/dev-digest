@@ -24,3 +24,4 @@ Read the relevant spec before implementing a feature.
 
 - [m1-run-cost-badge.md](m1-run-cost-badge.md) — run and PR review cost
 - [m1-findings-severity.md](m1-findings-severity.md) — severity counters, hover list and severity pills
+- [m2-skills.md](m2-skills.md) — Skills Lab nav, Skills page and editor, import flow, agent Skills tab, trace skill blocks
