@@ -48,9 +48,10 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 - **Responsibility:** read the context, place every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests and acceptance check, so the implementer does not have to guess.
 - **Model:** `opus`. Planning is inference: layer placement, ordering, cross-package impact.
 - **Permissions:** `Read, Grep, Glob` only; denied `Write, Edit, NotebookEdit, Bash, Skill, Agent, WebSearch, WebFetch`. Read-only is enforced by the tool list.
-- **Preloaded skills:** the ten implementation skills (see [Skills](#skills)).
+- **Preloaded skills:** the ten implementation skills (see [Skills](#skills)) and `mermaid-diagram` for the plan's Diagrams section.
+- **Parallel groups:** steps are grouped into waves from `Depends on` and non-overlapping file lists, mirrored by a dependency graph in Diagrams. `implementer` still runs the steps one at a time in order; the waves only show which steps could run concurrently.
 - **Reads:** root and package `CLAUDE.md`, `INSIGHTS.md`, `<package>/specs/*.md`, [`routing.json`](../skills/pr-self-review/routing.json), and skill `examples.md` / `references/` when needed.
-- **Output sections:** Goal, Scope, Context applied, Affected modules, Constraints, Steps, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,500 words.
+- **Output sections:** Goal, Scope, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,500 words.
 - **Not responsible for:** writing code, reviewing existing code, external research (ask `researcher`).
 
 ## implementer
@@ -158,7 +159,7 @@ Sources behind the four later agents were fetched on 2026-11-29. "Partial" means
 | Four documentation types, kept distinct | [Diátaxis](https://diataxis.fr/) | partial (no verbatim "do not mix") | `doc-writer` |
 | ADR: one decision per record, sequential numbers, Context/Decision/Status/Consequences | [Nygard](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html), [adr.github.io](https://adr.github.io/) | confirmed | `docs/decisions/` |
 | C4 levels; code level is optional | [C4 model](https://c4model.com/diagrams/code) | confirmed | no code-level diagrams |
-| Mermaid in fenced code blocks | [GitHub docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) | confirmed | `doc-writer` |
+| Mermaid in fenced code blocks | [GitHub docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) | confirmed | `doc-writer`, `planner` Diagrams |
 | Docs with code tools: Git, review, automated tests | [Write the Docs](https://www.writethedocs.org/guide/docs-as-code/) | confirmed | `doc-writer` |
 | "you", active voice, sentence-case headings | [Google developer style](https://developers.google.com/style/highlights) | confirmed | `doc-writer` style |
 
@@ -187,6 +188,7 @@ The other agents preload a subset:
 |-------|------------------|
 | `architecture-reviewer` | `onion-architecture`, `frontend-ui-architecture` |
 | `plan-verifier` | none |
+| `planner` | the ten implementation skills plus `mermaid-diagram` |
 | `doc-writer` | `mermaid-diagram` |
 
 [`routing.json`](../skills/pr-self-review/routing.json) decides which of the implementation skills apply to a given file.
