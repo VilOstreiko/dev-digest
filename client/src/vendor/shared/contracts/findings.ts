@@ -56,6 +56,12 @@ export const Finding = z.object({
   suggestion: z.string().nullish(), // markdown
   confidence: z.number().min(0).max(1),
   kind: FindingKind.nullish(),
+  scope: z
+    .enum(['in', 'out'])
+    .nullish()
+    .describe(
+      "'in' when the finding concerns what the PR intends to change, 'out' when it concerns code or behaviour outside that scope. Omit when no PR intent is given.",
+    ),
   // Lethal-trifecta variant fields (present only when kind === 'lethal_trifecta')
   trifecta_components: z.array(TrifectaComponent).nullish(),
   evidence: z.array(TrifectaEvidence).nullish(),

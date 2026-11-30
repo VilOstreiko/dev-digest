@@ -26,3 +26,4 @@ Read the relevant spec before implementing a feature.
 - [m1-findings-severity.md](m1-findings-severity.md) — findings of each agent's latest review on the PR list
 - [m2-skills.md](m2-skills.md) — skills CRUD, versions, import preview, agent links, prompt injection and control experiment
 - [m2-conventions.md](m2-conventions.md) — conventions extraction with verified evidence, candidate review, skill draft
+- [m3-intent-layer.md](m3-intent-layer.md) — PR intent classifier, stored intent, scope-aware review and out-of-scope filter, intent API

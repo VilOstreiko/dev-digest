@@ -1,4 +1,4 @@
-import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import type { ChatMessage, Intent, IntentConfidence, PromptAssembly } from '@devdigest/shared';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -54,6 +54,23 @@ export function renderSkillBlock(skill: SkillDoc): string {
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
+const INTENT_SCOPE_RULE =
+  'Scope rule: set `scope` on every finding — "in" when it concerns what the PR intends to ' +
+  'change, "out" when it concerns code or behaviour outside that. Report an out-of-scope ' +
+  'issue only if it is CRITICAL or a security problem; otherwise leave it out. The intent ' +
+  'is a hint and never waives a real defect.';
+
+export function renderIntent(intent: Intent & { confidence: IntentConfidence }): string {
+  const list = (items: string[]) =>
+    items.length > 0 ? items.map((i) => `- ${i}`).join('\n') : '- (none stated)';
+  return [
+    `Summary: ${intent.summary}`,
+    `In scope:\n${list(intent.in_scope)}`,
+    `Out of scope:\n${list(intent.out_of_scope)}`,
+    `Confidence: ${intent.confidence}`,
+  ].join('\n');
+}
+
 export interface PromptParts {
   /** Agent's system prompt (trusted). */
   system: string;
@@ -84,6 +101,7 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  intent?: string;
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
@@ -124,6 +142,13 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   if (prDescription) {
     userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
   }
+  const intent =
+    parts.intent && parts.intent.trim().length > 0 ? parts.intent : undefined;
+  if (intent) {
+    userSections.push(
+      `## PR intent (derived, may be incomplete)\n${wrapUntrusted('intent', intent)}\n\n${INTENT_SCOPE_RULE}`,
+    );
+  }
   if (skillsBlock) userSections.push(`## Skills / rules\n${SKILLS_PREAMBLE}\n\n${skillsBlock}`);
   if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
@@ -152,6 +177,7 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
+    intent: intent ?? null,
     user,
   };
 

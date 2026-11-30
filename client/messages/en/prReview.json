@@ -9,7 +9,8 @@
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "outOfScope": "Out of scope"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -120,5 +121,39 @@
     "warning": "Warning",
     "suggestion": "Suggestion"
   },
-  "severityCount": "{count} {label}"
+  "severityCount": "{count} {label}",
+  "intent": {
+    "title": "Intent",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "noneListed": "None listed",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "lowHint": "The PR description is empty or no source could be read, so this intent is a rough guess.",
+    "sources": "Sources",
+    "status": {
+      "fetched": "fetched",
+      "unavailable": "unavailable"
+    },
+    "reason": {
+      "no_credentials": "no credentials",
+      "not_found": "not found",
+      "fetch_failed": "fetch failed",
+      "unsupported": "unsupported",
+      "rejected": "rejected",
+      "limit": "over the limit"
+    },
+    "stale": "Stale",
+    "rederive": "Re-derive",
+    "derive": "Derive intent",
+    "deriving": "Deriving…",
+    "empty": "No intent derived for this PR yet.",
+    "emptyHint": "Derive the intent to see what this PR is meant to change.",
+    "error": "Couldn't load the intent.",
+    "retry": "Retry",
+    "missingContext": "{count, plural, one {# source could not be read} other {# sources could not be read}}; context may be missing."
+  }
 }

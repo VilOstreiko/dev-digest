@@ -135,4 +135,51 @@ describe('reviewPullRequest (engine)', () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
   });
+
+  it('scope filter drops out-of-scope findings, recomputes the score, and is off at low confidence', async () => {
+    const mk = (id: string, scope: 'in' | 'out', severity: string, category: string) => ({
+      id,
+      severity,
+      category,
+      title: id,
+      file: 'src/config.ts',
+      start_line: 11,
+      end_line: 11,
+      rationale: 'r',
+      confidence: 0.9,
+      kind: 'finding',
+      scope,
+    });
+    const scoped = {
+      verdict: 'comment',
+      summary: 's',
+      score: 1,
+      findings: [mk('a', 'in', 'WARNING', 'bug'), mk('b', 'out', 'SUGGESTION', 'style')],
+    };
+    const diff = await new MockGitClient().diff();
+    const intent = { summary: 'x', in_scope: ['x'], out_of_scope: ['y'] };
+
+    const on = await reviewPullRequest({
+      systemPrompt: 's',
+      model: 'm',
+      diff,
+      llm: new MockLLMProvider('openai', { structured: scoped }),
+      intent: { ...intent, confidence: 'medium' },
+    });
+    expect(on.review.findings.map((f) => f.id)).toEqual(['a']);
+    expect(on.scopeDropped.map((f) => f.id)).toEqual(['b']);
+    expect(on.review.score).toBe(88);
+    expect(on.assembly.intent).toContain('Confidence: medium');
+
+    const low = await reviewPullRequest({
+      systemPrompt: 's',
+      model: 'm',
+      diff,
+      llm: new MockLLMProvider('openai', { structured: scoped }),
+      intent: { ...intent, confidence: 'low' },
+    });
+    expect(low.review.findings).toHaveLength(2);
+    expect(low.scopeDropped).toEqual([]);
+    expect(low.review.score).toBe(85);
+  });
 });

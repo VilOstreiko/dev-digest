@@ -22,12 +22,14 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 - 2026-11-21 — `src/vendor/shared` has drifted from `server/src/vendor/shared` (5 files differ; e.g. `LLMProvider.id` lacks `openrouter`) — check both copies before relying on a contract.
   Evidence: `client/src/vendor/shared/adapters.ts` · `LLMProvider` vs `server/src/vendor/shared/adapters.ts` · `LLMProvider`
+- 2026-11-30 — Every mutation error already shows a toast through the global `MutationCache.onError` → `notify.error`, so a hook must not add its own `onError` notify (it would toast twice). A plan line "notify on error" for a mutation hook is satisfied by the global handler; verifiers that grep the hook file report a false gap. (`client/src/lib/providers.tsx` · `MutationCache`, `client/src/lib/hooks/intent.ts` · `useDeriveIntent`)
 - 2026-11-27 — Import style is mixed: about 28 files use 3+ level `../` chains and about 11 use the `@/` alias. `lib/hooks/index.ts` is an `export *` barrel over 5 domain modules, and some files import through it. In evals, agents copied both habits by default. New code should import `@/lib/hooks/<domain>` and `@/components/<name>` directly. (`client/src/lib/hooks/index.ts`, `AgentCard.tsx` · `useDeleteAgent` import)
 
 ## Tool & Library Notes
 
 - 2026-11-28 — The UI kit `Donut` legend always formats values as dollars (`$52.00`), so it cannot show counts such as findings per category; the skill Stats tab uses a bar list instead. Use `Donut` only for money, or change the kit in a separate UI-kit task. (`client/src/vendor/ui/charts/Donut.tsx` · legend)
 
+- 2026-11-30 — `@testing-library/user-event` is not installed in `client/`, although the `react-testing-library` skill and plans ask for `userEvent`; an import of it fails the test run. Existing tests use `fireEvent`; follow them unless the dependency is added deliberately. (`client/package.json` · devDependencies, `FindingCard.test.tsx`)
 - 2026-11-22 — jsdom does not split a shorthand that contains `var()` (e.g. `border: 1px solid var(--crit)`) into longhands, so `toHaveStyle({ borderColor: "var(--crit)" })` fails even when the browser renders correctly. Write longhands (`borderWidth`/`borderStyle`/`borderColor`) when a test needs to assert one of them. (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/styles.ts` · `s.pill`)
 
 - 2026-11-22 — A second stack can run next to another worktree's on 3000/3001: `API_PORT=3101 WEB_PORT=3100 pnpm dev` in `server/` (`WEB_PORT` sets the CORS origin) and `NEXT_PUBLIC_API_BASE=http://localhost:3101 pnpm dev --port 3100` in `client/`, sharing the same Postgres. The first `next dev` compile of a route can leave the list skeleton up for ~15 s; that is not a hang, so check the API log before debugging. (`server/src/platform/config.ts` · `API_PORT`/`WEB_PORT`)

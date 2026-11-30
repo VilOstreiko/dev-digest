@@ -7,11 +7,39 @@ import { z } from 'zod';
 
 // ---- Intent ----
 export const Intent = z.object({
-  intent: z.string(),
+  summary: z.string(),
   in_scope: z.array(z.string()),
   out_of_scope: z.array(z.string()),
 });
 export type Intent = z.infer<typeof Intent>;
+
+export const IntentConfidence = z.enum(['high', 'medium', 'low']);
+export type IntentConfidence = z.infer<typeof IntentConfidence>;
+
+export const IntentSourceKind = z.enum(['github_issue', 'repo_doc', 'jira', 'external_link']);
+export type IntentSourceKind = z.infer<typeof IntentSourceKind>;
+
+export const IntentSourceStatus = z.enum(['fetched', 'unavailable']);
+export type IntentSourceStatus = z.infer<typeof IntentSourceStatus>;
+
+export const IntentSourceReason = z.enum([
+  'no_credentials',
+  'not_found',
+  'fetch_failed',
+  'unsupported',
+  'rejected',
+  'limit',
+]);
+export type IntentSourceReason = z.infer<typeof IntentSourceReason>;
+
+export const IntentSource = z.object({
+  kind: IntentSourceKind,
+  ref: z.string(),
+  url_host: z.string().nullable(),
+  status: IntentSourceStatus,
+  reason: IntentSourceReason.nullable(),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
 
 // ---- Blast radius ----
 export const ChangedSymbol = z.object({

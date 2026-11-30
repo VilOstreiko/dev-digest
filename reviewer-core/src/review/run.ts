@@ -1,5 +1,7 @@
 import type {
   Finding,
+  Intent,
+  IntentConfidence,
   LLMProvider,
   PromptAssembly,
   Review,
@@ -7,9 +9,10 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
+import { assemblePrompt, renderIntent } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { applyScopeFilter } from './scope.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -71,6 +74,7 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  intent?: Intent & { confidence: IntentConfidence };
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
   /** Override the structured-output retry budget. */
@@ -99,6 +103,7 @@ export interface ReviewOutcome {
   grounding: string;
   /** Findings dropped by grounding, with reasons (for logs / "never go silent"). */
   dropped: { finding: Finding; reason: string }[];
+  scopeDropped: Finding[];
   /** Which path ran. */
   mode: ReviewMode;
   /** Prompt assembly (for the run trace). Single-pass: the one call; map-reduce: the whole-diff assembly. */
@@ -135,6 +140,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    intent: input.intent ? renderIntent(input.intent) : undefined,
     task: input.task,
   };
 
@@ -201,13 +207,24 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
-  // Score is derived from the findings that SURVIVED grounding (not the model's
-  // self-reported number, and not the pre-grounding set) so the score, the
-  // findings list, and the deterministic event always agree.
+  const scope = applyScopeFilter(ground.kept, {
+    enabled: input.intent !== undefined && input.intent.confidence !== 'low',
+  });
+  for (const f of scope.dropped) {
+    emit('info', `scope filter dropped "${f.title}": out of the PR's stated scope`);
+  }
+  if (scope.dropped.length > 0) {
+    emit('result', `Scope filter: dropped ${scope.dropped.length} out-of-scope finding(s)`);
+  }
+
+  // Score is derived from the findings that SURVIVED grounding and the scope
+  // filter (not the model's self-reported number) so the score, the findings
+  // list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, findings: scope.kept, score: scoreFromFindings(scope.kept) },
     grounding,
     dropped: ground.dropped,
+    scopeDropped: scope.dropped,
     mode,
     assembly,
     chunks: chunks.map((c) => ({ label: c.label })),

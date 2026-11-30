@@ -36,6 +36,9 @@ import { MAX_ARCHIVE_ENTRIES } from '../modules/skills/constants.js';
 import { ConventionsRepository } from '../modules/conventions/repository.js';
 import { ConventionsService } from '../modules/conventions/service.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
+import type { IntentService } from '../modules/intent/service.js';
+import { loadDiff } from '../modules/reviews/diff-loader.js';
+import { createIntentService } from '../modules/intent/wiring.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -84,6 +87,7 @@ export class Container {
   private _tokenizer?: Tokenizer;
   private _skillsService?: SkillsService;
   private _conventionsService?: ConventionsService;
+  private _intentService?: IntentService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -135,6 +139,20 @@ export class Container {
         return { provider: choice.provider, model: choice.model, llm: await this.llm(choice.provider) };
       },
     ));
+  }
+
+  get intentService(): IntentService {
+    return (this._intentService ??= createIntentService({
+      db: this.db,
+      github: () => this.github(),
+      pulls: this.reviewRepo,
+      loadDiff: (workspaceId, pull, repo) => loadDiff(this, this.reviewRepo, workspaceId, pull, repo),
+      resolveModel: async (workspaceId) => {
+        const choice = await resolveFeatureModel(this, workspaceId, 'review_intent');
+        return { provider: choice.provider, model: choice.model, llm: await this.llm(choice.provider) };
+      },
+      countTokens: (text) => this.tokenizer.count(text),
+    }));
   }
 
   get codeIndex(): CodeIndex {

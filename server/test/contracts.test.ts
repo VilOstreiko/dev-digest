@@ -3,6 +3,8 @@ import {
   Review,
   Finding,
   Intent,
+  PrIntentRecord,
+  PrIntentResponse,
   BlastRadius,
   Risks,
   PrHistory,
@@ -65,9 +67,46 @@ describe('AI contracts parse fixtures', () => {
     expect(f.trifecta_components).toContain('exfil_path');
   });
 
+  it('PrIntentRecord with sources and Finding scope', () => {
+    const record = PrIntentRecord.parse({
+      summary: 'x',
+      in_scope: ['a'],
+      out_of_scope: ['b'],
+      pr_id: 'p1',
+      head_sha: null,
+      confidence: 'medium',
+      sources: [
+        { kind: 'github_issue', ref: '#1', url_host: 'github.com', status: 'fetched', reason: null },
+        { kind: 'github_issue', ref: 'o/r#2', url_host: null, status: 'unavailable', reason: 'rejected' },
+      ],
+      model: null,
+      derived_at: '2026-01-01T00:00:00.000Z',
+      stale: false,
+    });
+    expect(record.sources).toHaveLength(2);
+    expect(PrIntentResponse.parse({ intent: null }).intent).toBeNull();
+    expect(() =>
+      PrIntentRecord.parse({ ...record, confidence: 'certain' }),
+    ).toThrow();
+    const base = {
+      id: 'f1',
+      severity: 'WARNING',
+      category: 'bug',
+      title: 't',
+      file: 'a.ts',
+      start_line: 1,
+      end_line: 1,
+      rationale: 'r',
+      confidence: 0.5,
+    };
+    expect(Finding.parse({ ...base, scope: 'out' }).scope).toBe('out');
+    expect(Finding.parse(base).scope).toBeUndefined();
+    expect(() => Finding.parse({ ...base, scope: 'maybe' })).toThrow();
+  });
+
   it('Intent / BlastRadius / Risks / PrHistory', () => {
     expect(() =>
-      Intent.parse({ intent: 'x', in_scope: ['a'], out_of_scope: ['b'] }),
+      Intent.parse({ summary: 'x', in_scope: ['a'], out_of_scope: ['b'] }),
     ).not.toThrow();
     expect(() =>
       BlastRadius.parse({

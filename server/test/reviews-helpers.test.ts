@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { taskLine } from '../src/modules/reviews/helpers.js';
+import { taskLine, findingRowToDto } from '../src/modules/reviews/helpers.js';
 
 /**
  * Unit coverage for the review task-line. The key invariant: our trusted
@@ -20,5 +20,30 @@ describe('taskLine', () => {
     const line = taskLine(pull);
     expect(line).toMatch(/never .*withhold .*(or downgrade )?.*security/i);
     expect(line).toMatch(/review the entire diff/i);
+  });
+});
+
+describe('findingRowToDto', () => {
+  const row = {
+    id: 'f1',
+    reviewId: 'r1',
+    severity: 'WARNING',
+    category: 'bug',
+    title: 't',
+    file: 'a.ts',
+    startLine: 1,
+    endLine: 2,
+    rationale: 'r',
+    suggestion: null,
+    confidence: 0.5,
+    kind: 'finding',
+    trifectaComponents: null,
+    acceptedAt: null,
+    dismissedAt: null,
+  };
+
+  it('maps the persisted scope, keeping null when the finding was never tagged', () => {
+    expect(findingRowToDto({ ...row, scope: 'out' } as never).scope).toBe('out');
+    expect(findingRowToDto({ ...row, scope: null } as never).scope).toBeNull();
   });
 });
