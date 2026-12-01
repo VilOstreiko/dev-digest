@@ -90,3 +90,44 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+export const findingDot: CSSProperties = {
+  width: 8,
+  height: 8,
+  borderRadius: "50%",
+  background: "var(--crit)",
+  flexShrink: 0,
+};
+
+export function lineStripe(color: string): CSSProperties {
+  return { boxShadow: `inset 3px 0 0 ${color}` };
+}
+
+export function severityLabel(color: string, bg: string): CSSProperties {
+  return {
+    display: "inline-flex",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 4,
+    marginLeft: "auto",
+    marginRight: 10,
+    padding: "0 7px",
+    lineHeight: "17px",
+    borderRadius: 5,
+    borderStyle: "solid",
+    borderTopWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderTopColor: color,
+    borderRightColor: color,
+    borderBottomColor: color,
+    borderLeftColor: color,
+    background: bg,
+    fontSize: 11.5,
+    fontWeight: 500,
+    textTransform: "lowercase",
+    color,
+    flexShrink: 0,
+  };
+}

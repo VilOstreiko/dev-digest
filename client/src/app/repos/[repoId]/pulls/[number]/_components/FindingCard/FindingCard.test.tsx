@@ -70,4 +70,28 @@ describe("FindingCard (smoke, both themes)", () => {
       expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
     }
   });
+
+  it("inline variant shows the line, collapses with the x button and expands on header click", () => {
+    renderWithIntl(<FindingCard f={FINDING} variant="inline" onAction={() => {}} />);
+    expect(screen.getByText("line 11")).toBeInTheDocument();
+    expect(screen.queryByText("src/config.ts:11")).not.toBeInTheDocument();
+    expect(screen.getByText("Accept")).toBeInTheDocument();
+    expect(screen.getByText(/live/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse finding" }));
+    expect(screen.queryByText("Accept")).not.toBeInTheDocument();
+    expect(screen.queryByText(/live/)).not.toBeInTheDocument();
+    expect(screen.getByText("Hardcoded Stripe secret key")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Hardcoded Stripe secret key"));
+    expect(screen.getByText("Accept")).toBeInTheDocument();
+    expect(screen.getByText(/live/)).toBeInTheDocument();
+  });
+
+  it("inline variant starts collapsed for a dismissed finding", () => {
+    renderWithIntl(
+      <FindingCard f={{ ...FINDING, dismissed_at: "2026-06-01T00:00:00Z" }} variant="inline" />,
+    );
+    expect(screen.queryByText("Accept")).not.toBeInTheDocument();
+  });
 });

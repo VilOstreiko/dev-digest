@@ -39,6 +39,8 @@ import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import type { IntentService } from '../modules/intent/service.js';
 import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { createIntentService } from '../modules/intent/wiring.js';
+import { SmartDiffRepository } from '../modules/smart-diff/repository.js';
+import { SmartDiffService } from '../modules/smart-diff/service.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -88,6 +90,7 @@ export class Container {
   private _skillsService?: SkillsService;
   private _conventionsService?: ConventionsService;
   private _intentService?: IntentService;
+  private _smartDiffService?: SmartDiffService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -153,6 +156,10 @@ export class Container {
       },
       countTokens: (text) => this.tokenizer.count(text),
     }));
+  }
+
+  get smartDiffService(): SmartDiffService {
+    return (this._smartDiffService ??= new SmartDiffService(new SmartDiffRepository(this.db)));
   }
 
   get codeIndex(): CodeIndex {

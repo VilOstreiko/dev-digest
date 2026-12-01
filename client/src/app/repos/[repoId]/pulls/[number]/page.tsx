@@ -18,6 +18,7 @@ import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { intentKeys } from "@/lib/hooks/intent";
+import { smartDiffKeys, useRefreshAfterRuns } from "@/lib/hooks/smart-diff";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
@@ -48,6 +49,7 @@ export default function PRDetailPage() {
   const deleteRun = useDeleteRun(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
+  useRefreshAfterRuns(prId, reviewRunning);
   const cancel = useCancelRun();
   const invalidateActiveRuns = () => {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
@@ -158,7 +160,10 @@ export default function PRDetailPage() {
               invalidateActiveRuns();
               invalidateRunHistory();
               refetchReviews();
-              if (prId) qc.invalidateQueries({ queryKey: intentKeys.detail(prId) });
+              if (prId) {
+                qc.invalidateQueries({ queryKey: intentKeys.detail(prId) });
+                qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
+              }
             }}
           />
         )}
@@ -169,6 +174,8 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            order={search.get("order") === "original" ? "original" : "smart"}
+            onOrderChange={(o) => setParam("order", o === "original" ? "original" : null)}
           />
         )}
       </div>

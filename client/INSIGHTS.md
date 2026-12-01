@@ -33,12 +33,16 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 - 2026-11-22 — jsdom does not split a shorthand that contains `var()` (e.g. `border: 1px solid var(--crit)`) into longhands, so `toHaveStyle({ borderColor: "var(--crit)" })` fails even when the browser renders correctly. Write longhands (`borderWidth`/`borderStyle`/`borderColor`) when a test needs to assert one of them. (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/styles.ts` · `s.pill`)
 
 - 2026-11-22 — A second stack can run next to another worktree's on 3000/3001: `API_PORT=3101 WEB_PORT=3100 pnpm dev` in `server/` (`WEB_PORT` sets the CORS origin) and `NEXT_PUBLIC_API_BASE=http://localhost:3101 pnpm dev --port 3100` in `client/`, sharing the same Postgres. The first `next dev` compile of a route can leave the list skeleton up for ~15 s; that is not a hang, so check the API log before debugging. (`server/src/platform/config.ts` · `API_PORT`/`WEB_PORT`)
+- 2026-12-01 — Update to "A second stack can run next to another worktree's": this works only from a different worktree. Two `next dev` processes in the same `client/` share `.next`, and the second one overwrites it with its own inlined `NEXT_PUBLIC_API_BASE`, so the first server starts calling the wrong API port. `scripts/e2e.sh` triggers this too; see `e2e/INSIGHTS.md`. (`client/.next` · `src/lib/api.ts`)
+- 2026-12-01 — The UI kit `Markdown` renders every `<p>` with `margin: 0 0 10px`, the last one included, so Markdown inside a padded box (e.g. a "Suggested fix" panel) gets 10px of extra space at the bottom and the box looks unbalanced. `src/vendor/ui/` is off-limits, so compensate on the wrapper with `marginBottom: -10` and shrink the gap before the next block by 10px. (`client/src/vendor/ui/primitives/Markdown.tsx` · `p`, `FindingCard/styles.ts` · `fixProse`)
 
 ## Recurring Errors & Fixes
 
 - 2026-11-28 — `IntlError: ENVIRONMENT_FALLBACK: The \`now\` parameter wasn't provided` comes from next-intl `useFormatter().relativeTime(date)` without a second argument: the app configures no global `now`. Tests still pass but log it, and the browser risks a hydration mismatch. Pass `now` from `useNow({ updateInterval })`. (`client/src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx` · `useNow`)
 
 - 2026-11-22 — React's `Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)` also fires for `borderColor`/`borderWidth`, not only `border`: both are four-side shorthands. With a side override, write every side as its own longhand. It only shows when the shorthand's value changes, e.g. `focused` flipping after a filter change resets `focusIdx`. (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts` · `s.card`)
+
+- 2026-12-01 — `pnpm typecheck` fails with `.next/types/validator.ts: File '.next/types/routes.d.ts' is not a module` and `Cannot find name 'LayoutProps'` while `next dev` runs from the same `client/`: the dev server rewrites `.next/types` mid-check. It is not a code error. Filter with `pnpm -s typecheck 2>&1 | grep -v '^\.next/'`, or stop `next dev` and delete `.next/types` before a clean typecheck. (`client/tsconfig.json` · `include` `.next/types`)
 
 ## Session Notes
 

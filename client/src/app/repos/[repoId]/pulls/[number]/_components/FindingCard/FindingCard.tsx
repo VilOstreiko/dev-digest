@@ -1,18 +1,20 @@
 /* FindingCard — ported from findings.jsx (createElement → TSX).
-   Severity icon+label, category, file:line, confidence, markdown rationale +
-   suggestion, accept/dismiss actions. Accept/dismiss reflect persisted
-   timestamps. */
+   Severity icon+label, category, file:line (line only when inline), confidence,
+   markdown rationale + suggestion, accept/dismiss actions. Accept/dismiss
+   reflect persisted timestamps. */
 "use client";
 
 import React from "react";
 import { useTranslations } from "next-intl";
 import {
   Icon,
+  SEV,
   SeverityBadge,
   CategoryTag,
   MonoLink,
   ConfidenceNum,
   Button,
+  IconBtn,
   Markdown,
   type Severity,
   type Category,
@@ -31,6 +33,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  variant = "panel",
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -39,9 +42,11 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  variant?: "panel" | "inline";
 }) {
   const t = useTranslations("prReview");
-  const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
+  const inline = variant === "inline";
+  const [expanded, setExpanded] = React.useState(defaultExpanded ?? (inline ? !f.dismissed_at : false));
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
   const fileHref =
     repoFullName && headSha
@@ -50,37 +55,78 @@ export function FindingCard({
   const accepted = !!f.accepted_at;
   const dismissed = !!f.dismissed_at;
   const muted = accepted || dismissed;
+  const sev = SEV[f.severity as Severity] ?? SEV.INFO;
+  const SevIcon = Icon[sev.icon];
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
+      <div onClick={() => setExpanded((e) => !e)} style={inline ? s.headerInline : s.header}>
         <div style={s.badgeWrap}>
-          <SeverityBadge severity={f.severity as Severity} compact />
+          {inline ? (
+            <span style={s.sevTile(sev.c, sev.bg)}>
+              <SevIcon size={13} />
+            </span>
+          ) : (
+            <SeverityBadge severity={f.severity as Severity} compact />
+          )}
         </div>
         <div style={s.headerMain}>
-          <div style={s.titleRow}>
+          <div style={inline ? s.titleRowInline : s.titleRow}>
+            {inline && <span style={s.sevWord(sev.c)}>{sev.label}</span>}
             <span style={s.title(muted, dismissed)}>{f.title}</span>
             <CategoryTag category={f.category as Category} />
             {f.scope === "out" && <span style={s.outOfScopeTag}>{t("finding.outOfScope")}</span>}
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>
-          <div style={s.metaRow}>
-            <MonoLink href={fileHref}>
-              {f.file}:{lineLabel(f)}
-            </MonoLink>
-            <ConfidenceNum value={f.confidence} />
-          </div>
+          {(!inline || expanded) && (
+            <div style={inline ? s.metaRowInline : s.metaRow}>
+              {inline ? (
+                <span className="mono" style={s.lineInline}>
+                  {t("smartDiff.findingLine", { line: lineLabel(f) })}
+                </span>
+              ) : (
+                <MonoLink href={fileHref}>
+                  {f.file}:{lineLabel(f)}
+                </MonoLink>
+              )}
+              <ConfidenceNum value={f.confidence} />
+            </div>
+          )}
         </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        {inline ? (
+          expanded && (
+            <span onClick={(e) => e.stopPropagation()}>
+              <IconBtn
+                icon="X"
+                label={t("smartDiff.collapseFinding")}
+                size={24}
+                onClick={() => setExpanded(false)}
+              />
+            </span>
+          )
+        ) : (
+          <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        )}
       </div>
 
       {expanded && (
-        <div style={s.body}>
-          <div style={s.prose}>
+        <div style={inline ? s.bodyInline : s.body}>
+          <div style={inline ? s.proseInline : s.prose}>
             <Markdown>{f.rationale}</Markdown>
           </div>
-          {f.suggestion && (
+          {f.suggestion && inline && (
+            <div style={s.fixBox}>
+              <Icon.Lightbulb size={13} style={s.fixIcon} />
+              <div style={s.fixMain}>
+                <div style={s.fixLabel}>{t("finding.suggestedFix")}</div>
+                <div style={s.fixProse}>
+                  <Markdown>{f.suggestion}</Markdown>
+                </div>
+              </div>
+            </div>
+          )}
+          {f.suggestion && !inline && (
             <div style={s.suggestionWrap}>
               <div style={s.suggestionLabel}>{t("finding.suggestedFix")}</div>
               <div style={s.prose}>
@@ -89,7 +135,7 @@ export function FindingCard({
             </div>
           )}
 
-          <div style={s.actions}>
+          <div style={inline ? s.actionsInline : s.actions}>
             <Button
               kind="secondary"
               size="sm"

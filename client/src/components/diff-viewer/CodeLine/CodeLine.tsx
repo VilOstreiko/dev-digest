@@ -1,11 +1,14 @@
-/* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
-   hover "+" affordance, any anchored comment threads, and an inline composer. */
+/* CodeLine — one rendered diff line: gutter number, +/- sign, text, hover "+",
+   anchored comment threads and findings, and an inline composer. */
 "use client";
 
 import React from "react";
+import { Icon, SEV } from "@devdigest/ui";
+import type { FindingRecord } from "@devdigest/shared";
+import { sortBySeverity } from "@/lib/severity";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import { s, lineRowFor, lineSignFor, lineStripe, severityLabel } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -14,11 +17,15 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  findings = [],
+  renderFinding,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  findings?: FindingRecord[];
+  renderFinding?: (f: FindingRecord) => React.ReactNode;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -34,6 +41,9 @@ export function CodeLine({
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
+  const topFinding = sortBySeverity(findings.filter((f) => !f.dismissed_at))[0];
+  const sev = topFinding ? SEV[topFinding.severity] : undefined;
+  const SevIcon = sev ? Icon[sev.icon] : undefined;
 
   return (
     <div
@@ -41,7 +51,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div style={{ ...lineRowFor(ln.kind), ...(sev ? lineStripe(sev.c) : null) }}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,7 +72,21 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {sev && SevIcon && (
+          <span style={severityLabel(sev.c, sev.bg)}>
+            <SevIcon size={12} />
+            {sev.label}
+          </span>
+        )}
       </div>
+
+      {renderFinding && findings.length > 0 && (
+        <div style={cs.thread}>
+          {findings.map((f) => (
+            <React.Fragment key={f.id}>{renderFinding(f)}</React.Fragment>
+          ))}
+        </div>
+      )}
 
       {commenting &&
         commenting.showComments &&
