@@ -14,6 +14,10 @@ describe('agentSlug', () => {
     expect(agentSlug('  Performance Reviewer  ')).toBe('performance-reviewer');
   });
 
+  it('transliterates accented characters', () => {
+    expect(agentSlug('Café Reviewer')).toBe('cafe-reviewer');
+  });
+
   it('returns an empty string when nothing url-safe is left', () => {
     expect(agentSlug('!!!')).toBe('');
   });
