@@ -41,3 +41,5 @@ Each skill has:
 - `SKILL.md` — Main skill file with rules and conventions (required)
 - `examples.md` — Code examples showing good/bad patterns (recommended)
 - `references.md` — Sources and rationale (optional)
+
+A new implementation skill must also be added to `pr-self-review/routing.json` and to the `skills:` list of `planner`, `implementer` and `test-writer` in `.claude/agents/` (see [../agents/README.md](../agents/README.md)).
