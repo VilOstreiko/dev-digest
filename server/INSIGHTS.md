@@ -22,6 +22,7 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 ## Codebase Patterns
 
 - 2026-11-28 — `lint:arch` rule `onion-domain-pure` forbids `modules/<m>/domain.ts` from importing its own `constants.ts` (only own domain files, `platform/errors.ts`, `@devdigest/shared`, zod are allowed). Pass limits into domain functions as parameters from the service instead. Typecheck and tests stay green, so only `pnpm -s lint:arch:imports` catches it. (`src/modules/conventions/domain.ts` · `locateSnippet`)
+- 2026-12-01 — For the same reason `domain.ts` cannot import `ports.ts`, so the domain's input types (e.g. `PullFile`, `ReviewFinding`) are defined in `domain.ts` and `ports.ts` re-exports them for the repository port. A plan that puts them in `ports.ts` will fail `onion-domain-pure`. (`src/modules/smart-diff/domain.ts` · `PullFile`, `src/modules/smart-diff/ports.ts`)
 
 - 2026-11-21 — Fields added to `RunStats` must be `.nullish()`: `getRunTrace` returns the stored `run_traces.trace` jsonb without parsing, so traces written before the field existed come back without it. Per-run cost was removed once on purpose (`d45ab0d`, migration 0009) and restored in 0010; `git show d45ab0d` maps every place the cost goes through. (`server/src/modules/reviews/repository/run.repo.ts` · `getRunTrace`)
 
@@ -36,6 +37,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 - 2026-11-28 — `pnpm lint:arch` fails on a clean `main` (cf61bb1) with `onion-routes-no-container-ports: src/modules/pulls/routes.ts calls container.db 18x (baseline 16)`, so a red `lint:arch:routes` is not evidence that your diff broke it. Check your own modules with `pnpm -s lint:arch:imports` plus a diff of the routes report, and never raise the baseline to make it pass. (`server/.route-container-calls-baseline.json` · `src/modules/pulls/routes.ts`)
 
 - 2026-11-21 — `pnpm typecheck` in a fresh worktree fails with `Cannot find module 'openai'` / `'zod'` from `../reviewer-core/src/llm/*`, plus follow-on `unknown → T` errors in `src/adapters/llm/{openai,anthropic}.ts`. Cause: the server compiles reviewer-core as source, and reviewer-core has its own `node_modules` that the worktree does not have. Vitest still passes. Fix: run `npm install` in `reviewer-core/` before typechecking. (`server/tsconfig.json` · path aliases)
+
+- 2026-12-01 — `column "scope" does not exist` (500 on `/pulls/:id/reviews` and the PR page) means the shared `devdigest` DB is behind the branch's committed migrations (there 0015 was missing; check `select count(*) from drizzle.__drizzle_migrations`). `pnpm db:migrate` alone exits with `DATABASE_URL is required`: `migrate.ts` reads the env directly and ignores the `config.ts` default, so run `DATABASE_URL=postgres://devdigest:devdigest@localhost:5432/devdigest pnpm db:migrate`. Apply this only for additive migrations already on the base branch; the `vector` "already exists" output is a NOTICE. (`src/db/migrate.ts` · `DATABASE_URL`)
 
 ## Session Notes
 
