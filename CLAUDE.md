@@ -1,6 +1,6 @@
 # DevDigest
 
-Local-first AI pull-request review. Four independent packages, **no workspace**:
+Local-first AI pull-request review. Five independent packages, **no workspace**:
 each has its own `package.json` + lockfile; cross-package code is shared via
 tsconfig path aliases. Each package has its own `CLAUDE.md` (auto-loaded inside it).
 
@@ -11,11 +11,12 @@ tsconfig path aliases. Each package has its own `CLAUDE.md` (auto-loaded inside 
 | `server/` | Fastify API + Postgres, hosts `repo-intel` and `@devdigest/shared` | 3001 | pnpm |
 | `client/` | Next.js studio UI | 3000 | pnpm |
 | `reviewer-core/` | Pure review engine, consumed by server as TS source | — | npm |
+| `mcp/` | stdio MCP server (`devdigest-mcp`), thin client of the API | — | npm |
 | `e2e/` | Deterministic browser flows | — | npm |
 
 ## Commands
 
-- `./scripts/dev.sh` — Postgres (Docker) + migrate + seed + API + web. Flags: `--no-seed`, `--no-client`, `--db-only`.
+- `./scripts/dev.sh` — Postgres (Docker) + migrate + seed + API + web. Flags: `--no-seed`, `--no-client`, `--db-only`, `--mcp`.
 - `docker compose down -v` — drop the DB volume (full reset).
 - Run each package's commands from inside that package, with its own package manager.
 
