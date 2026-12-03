@@ -57,4 +57,17 @@ describe("FindingCard (smoke, both themes)", () => {
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
   });
+
+  it("shows the out-of-scope chip only for scope 'out'", () => {
+    const { rerender } = renderWithIntl(<FindingCard f={{ ...FINDING, scope: "out" }} />);
+    expect(screen.getByText("Out of scope")).toBeInTheDocument();
+    for (const scope of ["in", null, undefined] as const) {
+      rerender(
+        <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+          <FindingCard f={{ ...FINDING, scope }} />
+        </NextIntlClientProvider>,
+      );
+      expect(screen.queryByText("Out of scope")).not.toBeInTheDocument();
+    }
+  });
 });

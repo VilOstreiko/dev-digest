@@ -123,6 +123,7 @@ export interface MockGitHubOptions {
   pulls?: PrMeta[];
   detail?: Partial<PrDetail>;
   login?: string;
+  files?: Record<string, string>;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
 }
@@ -232,6 +233,10 @@ export class MockGitHubClient implements GitHubClient {
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
+  }
+
+  async getFileContent(_repo: RepoRef, path: string, _ref: string): Promise<string | null> {
+    return this.opts.files?.[path] ?? null;
   }
 
   async currentLogin(): Promise<string> {

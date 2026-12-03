@@ -1,0 +1,1 @@
+export const RELATIVE_TIME_TICK_MS = 60_000;

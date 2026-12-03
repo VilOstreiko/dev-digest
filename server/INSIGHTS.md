@@ -14,6 +14,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 ## What Doesn't Work
 
 - 2026-11-28 — `pnpm db:generate` hangs forever (no output, even with `< /dev/null`) when one table both drops and adds columns in the same schema diff: drizzle-kit opens an interactive "created or renamed?" prompt that needs a TTY. Split the change instead: first commit the schema with only the drops and generate, then add the new columns/tables and generate again (two migrations, both fully generated — that is how 0013 + 0014 were made). (`src/db/migrations/0013_drop_legacy_convention_columns.sql` · `drizzle.config.ts`)
+- 2026-11-30 — An `.it.test.ts` that runs a review and overrides only `llm: { openai }` is not hermetic: `LocalSecretsProvider` reads the developer's real `~/.devdigest/secrets.json`, and the `review_intent` feature model resolves to `openrouter`, so every review makes a live OpenRouter call (slow, flaky under parallel Testcontainers, sends test data out). In app builders that run reviews, pass `secrets: new MockSecretsProvider()` or inject `llm: { openrouter: mock }`. (`test/skills.it.test.ts` · `makeApp`, `src/platform/container.ts` · `llm`)
+- 2026-11-30 — A `modules/<m>/wiring.ts` that imports another module's internals (`settings/feature-models`, `reviews/diff-loader`) fails `lint:arch:imports` with `onion-no-cross-module-internals`, and an adapter may not import a module's port type (hard rule 8). Keep cross-module pieces as closures the container injects, and let adapters satisfy module ports structurally with their own result types. (`src/modules/intent/wiring.ts` · `createIntentService`, `src/adapters/github/intent-sources.ts` · `GitHubIntentSources`)
 
 - 2026-11-27 — Symlinking `server/node_modules` (or `reviewer-core/node_modules`) into another worktree breaks `pnpm lint:arch`: dependency-cruiser resolves through the symlink to absolute paths outside the repo (`../../../../Users/.../node_modules/drizzle-orm/index.d.ts`), so none of the 23 baselined violations match and every one reports as new. Install for real with `pnpm install --frozen-lockfile --offline` (store hardlinks, seconds) instead. Also, the `node_modules/` gitignore pattern does not match a symlink, so it shows up as untracked. (`server/.dependency-cruiser-known-violations.json` · `lint:arch:imports`)
 
@@ -27,6 +29,7 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 - 2026-11-27 — `lint:arch` cruises `../reviewer-core/src` from `server/`, so core paths appear as `../reviewer-core/src/...` and its `openai` import is unresolved (reviewer-core's own `node_modules` is usually not installed) and shows up as bare `openai`, not `node_modules/openai/` — rules targeting core must match both forms, as `onion-core-no-sdk` does. Also `tsPreCompilationDeps: true` is required or `import type` leaks (e.g. `AgentRow`) go unseen.
   Evidence: `server/.dependency-cruiser.cjs` · `onion-core-no-sdk`
+- 2026-11-30 — `GitHubClient.getIssue` throws an Octokit error with `status: 404` for a missing issue instead of returning null (unlike `getFileContent`, which returns null). Map `err.status === 404` to "not found" at the adapter; `withRetry` does not retry 4xx, so the status survives. (`src/adapters/github/octokit.ts` · `getIssue`, `src/adapters/github/intent-sources.ts`)
 
 ## Recurring Errors & Fixes
 

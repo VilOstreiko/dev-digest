@@ -16,6 +16,7 @@ export {
   assemblePrompt,
   wrapUntrusted,
   renderSkillBlock,
+  renderIntent,
   type SkillDoc,
   type PromptParts,
   type AssembledPrompt,
@@ -47,6 +48,18 @@ export {
   type ReviewStrategy,
   type ReviewMode,
 } from './review/run.js';
+
+export {
+  buildIntentMessages,
+  IntentClassification,
+  INTENT_SCHEMA_NAME,
+  type IntentMessages,
+  type IntentPromptInput,
+  type IntentPromptSource,
+  type IntentPromptFile,
+  type IntentPromptSection,
+} from './intent/classify-prompt.js';
+export { applyScopeFilter, type ScopeFilterResult } from './review/scope.js';
 
 // Output: grounded Review → GitHubReviewPayload (body + inline comments + event).
 export {

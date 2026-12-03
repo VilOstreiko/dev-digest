@@ -4,7 +4,7 @@ import { waitForPrRuns } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
@@ -110,15 +110,22 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await pg?.stop();
   });
 
-  function appWith(structured: unknown, provider: 'openai' | 'anthropic' = 'openai') {
+  function appWith(
+    structured: unknown,
+    provider: 'openai' | 'anthropic' = 'openai',
+    intentLlm?: MockLLMProvider,
+  ) {
     return buildApp({
       config: config(),
       db: pg.handle.db,
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
+        github: new MockGitHubClient(),
+        secrets: new MockSecretsProvider(),
         llm: {
           [provider]: new MockLLMProvider(provider, { structured }),
+          ...(intentLlm ? { openrouter: intentLlm } : {}),
         },
       },
     });
@@ -250,6 +257,69 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
       },
     ]);
     expect(pulls.find((p: { id: string }) => p.id === unreviewed!.id).findings).toBeNull();
+
+    await app.close();
+  });
+
+  it('derives intent before the review, filters out-of-scope findings keeping one CRITICAL, and maps scope', async () => {
+    const outOfScope = (id: string, severity: 'CRITICAL' | 'WARNING', category: 'security' | 'style') => ({
+      id,
+      severity,
+      category,
+      title: `Out of scope ${id}`,
+      file: 'src/config.ts',
+      start_line: 11,
+      end_line: 11,
+      rationale: 'Unrelated to the stated change.',
+      confidence: 0.9,
+      kind: 'finding' as const,
+      scope: 'out' as const,
+    });
+    const scoped: Review = {
+      ...REVIEW_FIXTURE,
+      findings: [
+        { ...outOfScope('o-crit', 'CRITICAL', 'security') },
+        { ...outOfScope('o-style', 'WARNING', 'style') },
+        { ...REVIEW_FIXTURE.findings[0]!, id: 'in-1', severity: 'WARNING', category: 'bug', scope: 'in' },
+      ],
+    };
+    const intentLlm = new MockLLMProvider('openai', {
+      structuredBySchema: {
+        IntentClassification: {
+          summary: 'Add rate limiting',
+          in_scope: ['rate limiter'],
+          out_of_scope: ['config cleanup'],
+        },
+      },
+    });
+    const app = await appWith(scoped, 'openai', intentLlm);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: 'ScopeAgent', provider: 'openai', model: 'gpt-4.1', system_prompt: 's' },
+      })
+    ).json();
+
+    await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+
+    const stored = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/intent` })).json();
+    expect(stored.intent).toMatchObject({ summary: 'Add rate limiting', head_sha: 'a1b2c3d4', stale: false });
+
+    const reviews = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/reviews` })).json();
+    const findings = reviews[0].findings as { title: string; scope: string | null }[];
+    expect(findings.map((f) => f.title).sort()).toEqual(
+      ['Hardcoded Stripe secret key', 'Out of scope o-crit'].sort(),
+    );
+    expect(findings.find((f) => f.title === 'Out of scope o-crit')!.scope).toBe('out');
+    expect(findings.find((f) => f.title === 'Hardcoded Stripe secret key')!.scope).toBe('in');
+
+    const runId = (await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id)))[0]!.id;
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    expect(trace.prompt_assembly.intent).toContain('Add rate limiting');
+    expect(trace.log.some((e: { msg: string }) => e.msg.includes('Scope filter dropped 1'))).toBe(true);
 
     await app.close();
   });
