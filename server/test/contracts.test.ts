@@ -17,6 +17,8 @@ import {
   Settings,
   Repo,
   PrDetail,
+  RunDetail,
+  ReviewRunResponse,
 } from '@devdigest/shared';
 
 /**
@@ -260,5 +262,82 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('run detail contracts', () => {
+  const review = {
+    id: 'rev1',
+    pr_id: 'pr1',
+    agent_id: 'ag1',
+    run_id: 'run1',
+    agent_name: 'Sec',
+    kind: 'review',
+    verdict: 'request_changes',
+    summary: 'Secret committed.',
+    score: 65,
+    model: 'gpt-4.1',
+    grounding: '1/2 passed',
+    created_at: '2026-12-03T10:00:00.000Z',
+    findings: [
+      {
+        id: 'f1',
+        severity: 'CRITICAL',
+        category: 'security',
+        title: 'Hardcoded key',
+        file: 'src/config.ts',
+        start_line: 11,
+        end_line: 11,
+        rationale: 'Key in source.',
+        confidence: 0.9,
+        review_id: 'rev1',
+        accepted_at: null,
+        dismissed_at: null,
+      },
+    ],
+  };
+
+  it('parses a done run with its review and a running run without one', () => {
+    const done = RunDetail.parse({
+      run_id: 'run1',
+      pr_id: 'pr1',
+      agent_id: 'ag1',
+      agent_name: 'Sec',
+      status: 'done',
+      error: null,
+      ran_at: '2026-12-03T10:00:00.000Z',
+      duration_ms: 1200,
+      review,
+    });
+    expect(done.review?.findings).toHaveLength(1);
+
+    const running = RunDetail.parse({
+      run_id: 'run2',
+      pr_id: null,
+      agent_id: null,
+      agent_name: null,
+      status: 'running',
+      error: null,
+      ran_at: null,
+      duration_ms: null,
+      review: null,
+    });
+    expect(running.review).toBeNull();
+  });
+
+  it('ReviewRunResponse carries reused on every target', () => {
+    const res = ReviewRunResponse.parse({
+      pr_id: 'pr1',
+      runs: [{ run_id: 'run1', agent_id: 'ag1', agent_name: 'Sec', reused: true }],
+      reviews: [],
+    });
+    expect(res.runs[0]!.reused).toBe(true);
+    expect(() =>
+      ReviewRunResponse.parse({
+        pr_id: 'pr1',
+        runs: [{ run_id: 'run1', agent_id: 'ag1', agent_name: 'Sec' }],
+        reviews: [],
+      }),
+    ).toThrow();
   });
 });

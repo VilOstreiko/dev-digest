@@ -41,13 +41,29 @@ export type ReviewRecord = z.infer<typeof ReviewRecord>;
  * Response of `POST /pulls/:id/review`. Each requested agent produces a run that
  * streams over SSE at `/runs/:runId/events`; clients subscribe per run. The
  * persisted reviews are also returned once the (synchronous) run completes.
+ * If the agent already has a running run on the PR, that run is returned with
+ * `reused: true` instead of a new one.
  */
 export const ReviewRunTarget = z.object({
   run_id: z.string(),
   agent_id: z.string(),
   agent_name: z.string(),
+  reused: z.boolean(),
 });
 export type ReviewRunTarget = z.infer<typeof ReviewRunTarget>;
+
+export const RunDetail = z.object({
+  run_id: z.string(),
+  pr_id: z.string().nullable(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  status: z.string().nullable(),
+  error: z.string().nullable(),
+  ran_at: z.string().nullable(),
+  duration_ms: z.number().int().nullable(),
+  review: ReviewRecord.nullable(),
+});
+export type RunDetail = z.infer<typeof RunDetail>;
 
 export const ReviewRunResponse = z.object({
   pr_id: z.string(),

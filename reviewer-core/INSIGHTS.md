@@ -20,6 +20,8 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 ## Recurring Errors & Fixes
 
+- 2026-12-03 — `npm install` in `reviewer-core/` (run so `server` can typecheck) rewrites the tracked `package-lock.json` with an added `"license": "MIT"` line, leaving a dirty diff in a branch that never touched reviewer-core. Use `npm ci` instead (what `scripts/dev.sh` does), or revert the lockfile before committing. (`reviewer-core/package-lock.json` · `npm install`)
+
 ## Session Notes
 
 ## Open Questions
