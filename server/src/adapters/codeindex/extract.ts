@@ -7,7 +7,7 @@
  * `.wasm` blobs shipped+loaded at runtime — not something we can verify in this
  * phase. So we **meaningfully strengthen the regex extractor** instead (and
  * declare `web-tree-sitter` as an optional future dep in the report). The
- * extractor below is line-based but covers the declaration/reference shapes
+ * symbol/reference extractor below is line-based but covers the shapes
  * that matter for finding downstream callers in a TS/JS monorepo:
  *
  *   symbols     — function / async function / generator, exported const-arrow,
@@ -174,23 +174,129 @@ export function extractReferences(content: string, symbol: string): ExtractedRef
   return out;
 }
 
+const REGEX_PREV = new Set('(,=:[!&|?{};+-*%<>~^');
+const REGEX_KEYWORDS = new Set([
+  'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void',
+  'throw', 'instanceof', 'yield', 'await',
+]);
+
+function stripComments(content: string): string {
+  const n = content.length;
+  const out: string[] = new Array<string>(n);
+  const stack: number[] = [];
+  let depth = 0;
+  let prev = '';
+  let word = '';
+  let i = 0;
+
+  const put = (ch: string): void => {
+    out[i] = ch;
+    i++;
+  };
+  const blank = (ch: string): string => (ch === '\n' || ch === '\r' ? ch : ' ');
+
+  const scanTemplate = (): void => {
+    while (i < n) {
+      const ch = content[i]!;
+      if (ch === '\\') {
+        put(ch);
+        if (i < n) put(content[i]!);
+      } else if (ch === '`') {
+        put(ch);
+        prev = '`';
+        word = '';
+        return;
+      } else if (ch === '$' && content[i + 1] === '{') {
+        put(ch);
+        put('{');
+        stack.push(depth);
+        depth = 0;
+        prev = '{';
+        word = '';
+        return;
+      } else {
+        put(ch);
+      }
+    }
+  };
+
+  while (i < n) {
+    const ch = content[i]!;
+    const next = content[i + 1];
+    if (ch === '/' && next === '/') {
+      while (i < n && content[i] !== '\n') put(blank(content[i]!));
+    } else if (ch === '/' && next === '*') {
+      put(' ');
+      put(' ');
+      while (i < n && !(content[i] === '*' && content[i + 1] === '/')) put(blank(content[i]!));
+      if (i < n) {
+        put(' ');
+        put(' ');
+      }
+    } else if (ch === "'" || ch === '"') {
+      put(ch);
+      while (i < n && content[i] !== '\n') {
+        const c = content[i]!;
+        put(c);
+        if (c === '\\' && i < n && content[i] !== '\n') put(content[i]!);
+        else if (c === ch) break;
+      }
+      prev = ch;
+      word = '';
+    } else if (ch === '`') {
+      put(ch);
+      scanTemplate();
+    } else if (ch === '/' && (prev === '' || REGEX_PREV.has(prev) || REGEX_KEYWORDS.has(word))) {
+      put(ch);
+      let inClass = false;
+      while (i < n && content[i] !== '\n') {
+        const c = content[i]!;
+        put(c);
+        if (c === '\\' && i < n && content[i] !== '\n') put(content[i]!);
+        else if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) break;
+      }
+      prev = '/';
+      word = '';
+    } else {
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        if (depth === 0 && stack.length > 0) {
+          depth = stack.pop()!;
+          put(ch);
+          scanTemplate();
+          continue;
+        }
+        depth--;
+      }
+      put(ch);
+      if (/[\w$]/.test(ch)) {
+        word = /[\w$]/.test(content[i - 2] ?? '') ? word + ch : ch;
+        prev = 'a';
+      } else if (!/\s/.test(ch)) {
+        prev = ch;
+        word = '';
+      }
+    }
+  }
+  return out.join('');
+}
+
 /**
- * Heuristic endpoint detector: HTTP route registrations in a file.
- * Catches Fastify/Express style `app.get('/path', ...)`, `router.post(...)`,
- * `app.get<...>('/path')`, and `route({ method, url })`. Returns "METHOD /path".
+ * Heuristic endpoint detector over comment-stripped source; registrations may
+ * span lines. Catches `app|router|fastify|server` verb calls, an optional
+ * `<...>` generic, and single-object `route({ method, url })`. Returns "METHOD /path".
  */
 export function extractEndpoints(content: string): string[] {
   const out = new Set<string>();
-  const lines = content.split('\n');
+  const src = stripComments(content);
   const verbRe =
-    /\b(?:app|router|fastify|server|api)\.(get|post|put|patch|delete|options|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`]+)\2/i;
-  const routeObjRe = /method\s*:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][\s\S]*?url\s*:\s*['"`]([^'"`]+)['"`]/i;
-  for (const raw of lines) {
-    const m = raw.match(verbRe);
-    if (m) out.add(`${m[1]!.toUpperCase()} ${m[3]}`);
-    const r = raw.match(routeObjRe);
-    if (r) out.add(`${r[1]!.toUpperCase()} ${r[2]}`);
-  }
+    /\b(?:app|router|fastify|server)\.(get|post|put|patch|delete|options|head)\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`\n]+)\2/gi;
+  const routeObjRe =
+    /method\s*:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][^{};]*?url\s*:\s*['"`]([^'"`\n]+)['"`]/gi;
+  for (const m of src.matchAll(verbRe)) out.add(`${m[1]!.toUpperCase()} ${m[3]}`);
+  for (const r of src.matchAll(routeObjRe)) out.add(`${r[1]!.toUpperCase()} ${r[2]}`);
   return [...out];
 }
 
@@ -201,7 +307,7 @@ export function extractEndpoints(content: string): string[] {
  */
 export function extractCrons(content: string): string[] {
   const out = new Set<string>();
-  const lines = content.split('\n');
+  const lines = stripComments(content).split('\n');
   const cronExprRe = /\b(?:cron|schedule|CronJob)\s*[.(]?\s*\(?\s*['"`]([^'"`]*(?:\*|\d+\s+\d+)[^'"`]*)['"`]/i;
   const jobKindRe = /\b(?:register|enqueue)\s*\(\s*(?:[A-Za-z0-9_$.]+\s*,\s*)?['"`]([a-z][a-z0-9_]*)['"`]/i;
   for (const raw of lines) {

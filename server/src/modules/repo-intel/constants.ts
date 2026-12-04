@@ -33,10 +33,10 @@ export const MAX_CALLERS_PER_SYMBOL = 20;
  * [T1] Bumped whenever the AST extractor or symbol schema changes. A mismatch
  * with `repo_index_state.indexer_version` forces a full reindex.
  *
- * v2 (T3): graph + decl_file resolution + file_rank + repo-map landed, so every
- * T2 `partial` index must be rebuilt to gain the rank-driven data.
+ * v3 (M4): endpoint/cron extractor is multi-line and comment-aware, so every
+ * v2 index must be rebuilt to refresh file_facts endpoints and crons.
  */
-export const INDEXER_VERSION = 2;
+export const INDEXER_VERSION = 3;
 
 // --- [T2] Full-index limits (documented now, enforced in the pipeline) ------
 export const MAX_INDEXED_FILES = 5000;
