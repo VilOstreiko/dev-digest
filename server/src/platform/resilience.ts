@@ -57,7 +57,8 @@ export async function withRetry<T>(fn: () => Promise<T>, opts: RetryOptions = {}
       lastErr = err;
       if (attempt === retries || !isRetryable(err)) break;
       opts.onRetry?.(attempt + 1, err);
-      const delay = Math.min(max, base * 2 ** attempt) + Math.random() * base;
+      const backoff = Math.min(max, base * 2 ** attempt);
+      const delay = backoff + Math.random() * base;
       await new Promise((r) => setTimeout(r, delay));
     }
   }
