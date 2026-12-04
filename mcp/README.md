@@ -8,12 +8,48 @@ It is a thin client of the API. It imports nothing from `server/` and holds no
 state beyond a small PR-id cache. Logs go to **stderr**; stdout carries only the
 protocol.
 
-## Setup
+## Quick start from a clean clone
 
-```sh
-cd mcp && npm ci && npm run build   # rebuild after every edit under src/
-./scripts/dev.sh --mcp              # or let the script build and watch it for you
-```
+The MCP server never starts with the app. `./scripts/dev.sh` runs Postgres, the API
+and the web app only; the MCP server runs when a client (the Inspector or Claude Code)
+starts it.
+
+1. Prerequisites: Node >= 22, pnpm >= 10, Docker. Running a review also needs
+   `OPENROUTER_API_KEY` (the seeded agents use OpenRouter): put it in `server/.env`,
+   `~/.devdigest/secrets.json` or the Settings UI. Listing agents and reading findings
+   or conventions need no key.
+2. Start the API, in its own terminal, and leave it running:
+
+   ```sh
+   ./scripts/dev.sh --no-client   # Postgres, migrations, seed, API on :3001
+   ```
+
+   The seed adds the demo repository `acme/payments-api` with PR `482` and a sample review.
+3. Build the MCP server, in a second terminal:
+
+   ```sh
+   cd mcp && npm ci && npm run build
+   ```
+
+4. Check it from the command line (lists the tools and calls the free read tools; no LLM calls):
+
+   ```sh
+   npm run smoke -- --repo acme/payments-api --pr 482
+   ```
+
+5. Check it in the MCP Inspector: `npm run inspector`, then **Connect** in the page it
+   opens and go through the [checklist](#mcp-inspector-checklist). Stopping the Inspector (Ctrl-C)
+   stops the server.
+6. Check it in Claude Code: open the repo, and when asked about the project server
+   `devdigest` from `.mcp.json`, approve it. In `/mcp` it must show as connected. Then ask,
+   for example, "Use devdigest to list the reviewer agents" (calls `devdigest_list_agents`)
+   or "Use devdigest to show the findings on acme/payments-api PR 482"
+   (calls `devdigest_get_findings`). To keep the server off when you do not need it,
+   disable `devdigest` in `/mcp` and enable it again when you do.
+
+Stop the API with Ctrl-C; `docker compose down` stops Postgres.
+
+## Registration (`.mcp.json`)
 
 The repo-root `.mcp.json` registers the server for Claude Code:
 
@@ -30,9 +66,9 @@ The repo-root `.mcp.json` registers the server for Claude Code:
 }
 ```
 
-Open the repo in Claude Code, approve the project server, and check `/mcp`: `devdigest`
-must be connected. After a rebuild, restart it from `/mcp`. The API must be running
-(`./scripts/dev.sh`).
+It runs `dist/`, so rebuild after every edit under `src/` (`npm run build`, or
+`./scripts/dev.sh --mcp`, which builds once and keeps a watcher running) and restart
+`devdigest` from `/mcp`.
 
 ## Environment variables
 
