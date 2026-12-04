@@ -29,6 +29,11 @@ export const EXCLUDED_DIRS = [
 /** [T1] Caller fan-out cap per changed symbol (ORDER BY rank DESC LIMIT N). */
 export const MAX_CALLERS_PER_SYMBOL = 20;
 
+export const BLAST_TEST_PATH_PATTERNS = {
+  suffixes: ['.test.', '.spec.'],
+  segments: ['test', 'tests', '__tests__', 'e2e'],
+} as const;
+
 /**
  * [T1] Bumped whenever the AST extractor or symbol schema changes. A mismatch
  * with `repo_index_state.indexer_version` forces a full reindex.

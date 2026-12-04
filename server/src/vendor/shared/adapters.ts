@@ -140,6 +140,15 @@ export interface CommitFilesPayload {
   files: CommitFile[];
 }
 
+export interface FileHistoryPr {
+  path: string;
+  number: number;
+  title: string;
+  mergedAt: string | null;
+  author: string | null;
+  body: string | null;
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -165,6 +174,11 @@ export interface GitHubClient {
   getFileContent(repo: RepoRef, path: string, ref: string): Promise<string | null>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  listFileHistoryPrs(
+    repo: RepoRef,
+    paths: string[],
+    opts: { perFile: number },
+  ): Promise<FileHistoryPr[]>;
 }
 
 // ---------- Git (simple-git, heavy) ----------

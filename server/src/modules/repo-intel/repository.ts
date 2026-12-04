@@ -125,6 +125,7 @@ export interface FullSymbolRow {
 /** A resolved cross-file caller (reference whose decl_file is a changed file). */
 export interface ResolvedCallerRow {
   fromPath: string;
+  declFile: string | null;
   toSymbol: string;
   line: number;
   rank: number;
@@ -229,7 +230,9 @@ export class RepoIntelRepository {
         degraded: isDegraded ? true : undefined,
         degradedReason: isDegraded
           ? ((stats.degradedReason as DegradedReason | undefined) ?? 'index_failed')
-          : undefined,
+          : row.status === 'partial' && typeof stats.degradedReason === 'string'
+            ? (stats.degradedReason as DegradedReason)
+            : undefined,
       };
     } catch {
       // Table missing / schema drift / connection blip — degrade silently. The
@@ -509,6 +512,7 @@ export class RepoIntelRepository {
     return this.db
       .select({
         fromPath: t.references.fromPath,
+        declFile: t.references.declFile,
         toSymbol: t.references.toSymbol,
         line: t.references.line,
         rank: t.fileRank.rank,
