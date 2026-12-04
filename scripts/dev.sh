@@ -6,6 +6,7 @@
 #   ./scripts/dev.sh --no-seed    # skip the demo seed
 #   ./scripts/dev.sh --no-client  # run only Postgres + API (no Next.js)
 #   ./scripts/dev.sh --db-only    # just Postgres + migrate + seed, then exit
+#   ./scripts/dev.sh --mcp        # also build mcp/dist and rebuild it on change
 #
 # Idempotent: re-running installs only what's missing, migrations and seed
 # both upsert. Ctrl-C stops the dev servers and leaves Postgres running.
@@ -19,13 +20,15 @@ CONTAINER="devdigest-postgres"
 RUN_SEED=1
 RUN_CLIENT=1
 DB_ONLY=0
+RUN_MCP=0
 
 for arg in "$@"; do
   case "$arg" in
     --no-seed)   RUN_SEED=0 ;;
     --no-client) RUN_CLIENT=0 ;;
     --db-only)   DB_ONLY=1 ;;
-    -h|--help)   sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --mcp)       RUN_MCP=1 ;;
+    -h|--help)   sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown flag: $arg" >&2; exit 2 ;;
   esac
 done
@@ -78,6 +81,9 @@ install_if_needed server
 # reviewer-core's RAW source is imported by the API at runtime (tsconfig alias);
 # without its deps the API crashes at boot with ERR_MODULE_NOT_FOUND. It uses npm.
 [ -d reviewer-core/node_modules ] || { log "installing deps in reviewer-core"; (cd reviewer-core && npm ci); }
+if [ "$DB_ONLY" -eq 0 ] && [ "$RUN_MCP" -eq 1 ]; then
+  [ -d mcp/node_modules ] || { log "installing deps in mcp"; (cd mcp && npm ci); }
+fi
 
 # --- migrate + seed ----------------------------------------------------------
 log "applying migrations"
@@ -95,11 +101,21 @@ fi
 
 # --- dev servers -------------------------------------------------------------
 SERVER_PID=""
+MCP_PID=""
 cleanup() {
   log "shutting down dev servers (Postgres stays up; stop it with: docker compose down)"
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+  [ -n "$MCP_PID" ] && kill "$MCP_PID" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
+
+if [ "$RUN_MCP" -eq 1 ]; then
+  log "building mcp (one pass before the API starts)"
+  (cd mcp && npm run build)
+  (cd mcp && exec npm run build:watch) &
+  MCP_PID=$!
+  log "mcp/dist built; Claude Code picks it up via .mcp.json (restart the MCP server with /mcp after changes)"
+fi
 
 log "starting API on :3001 (server)"
 (cd server && pnpm dev) &

@@ -109,6 +109,9 @@ This script:
 Open **http://localhost:3000**. Press **Ctrl-C** to stop the dev servers —
 Postgres keeps running (`docker compose down` to stop it).
 
+Add `--mcp` to also build `mcp/dist` (the stdio MCP server used via `.mcp.json`)
+and rebuild it on change; see `mcp/README.md`.
+
 Flags: `--no-seed` · `--no-client` · `--db-only` · `--help`.
 
 > Add your keys in `server/.env` (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`,

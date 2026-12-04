@@ -17,6 +17,7 @@ import {
   Settings,
   Repo,
   PrDetail,
+  ReviewRunResponse,
 } from '@devdigest/shared';
 
 /**
@@ -260,5 +261,23 @@ describe('platform DTOs', () => {
         commits: [],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('review run contracts', () => {
+  it('ReviewRunResponse carries reused on every target', () => {
+    const res = ReviewRunResponse.parse({
+      pr_id: 'pr1',
+      runs: [{ run_id: 'run1', agent_id: 'ag1', agent_name: 'Sec', reused: true }],
+      reviews: [],
+    });
+    expect(res.runs[0]!.reused).toBe(true);
+    expect(() =>
+      ReviewRunResponse.parse({
+        pr_id: 'pr1',
+        runs: [{ run_id: 'run1', agent_id: 'ag1', agent_name: 'Sec' }],
+        reviews: [],
+      }),
+    ).toThrow();
   });
 });
