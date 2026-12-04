@@ -9,7 +9,6 @@ import type {
   RepoDto,
   ReviewRecord,
   ReviewRunTarget,
-  RunDetail,
   RunSummary,
 } from '../src/api/schemas.js';
 import { createServer } from '../src/server.js';
@@ -58,16 +57,13 @@ export const review = (findings: FindingRecord[], over: Partial<ReviewRecord> = 
   ...over,
 });
 
-export const runDetail = (over: Partial<RunDetail> = {}): RunDetail => ({
+export const runSummary = (over: Partial<RunSummary> = {}): RunSummary => ({
   run_id: RUN_ID,
-  pr_id: PR_ID,
   agent_id: AGENT.id,
   agent_name: 'security',
   status: 'running',
   error: null,
   ran_at: '2026-12-03T09:59:00.000Z',
-  duration_ms: null,
-  review: null,
   ...over,
 });
 
@@ -89,7 +85,6 @@ export function makeApi(data: FakeData = {}) {
     startReview: vi.fn(async () => data.target ?? { run_id: RUN_ID, agent_id: AGENT.id, agent_name: 'security', reused: false }),
     listRuns: vi.fn(async () => data.runs ?? []),
     listReviews: vi.fn(async () => data.reviews ?? []),
-    getRun: vi.fn(async (): Promise<RunDetail> => runDetail()),
     listConventions: vi.fn(async (): Promise<ConventionsList> => data.conventions ?? { repo_full_name: 'acme/api', candidates: [], last_scan: null }),
   };
 }

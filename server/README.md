@@ -69,7 +69,7 @@ flowchart TB
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & skills"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -85,8 +85,7 @@ flowchart TB
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
 
-Notes: `GET /runs/:id` returns a `RunDetail` (run id, PR id, agent, status, error, timing and the review when finished).
-`POST /pulls/:id/review` reuses an active (`running`) run per PR + agent instead of starting a duplicate;
+Notes: `POST /pulls/:id/review` reuses an active (`running`) run per PR + agent instead of starting a duplicate;
 the response marks it with `reused: true`.
 
 ## Environment

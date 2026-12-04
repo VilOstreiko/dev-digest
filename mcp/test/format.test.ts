@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentDto, ConventionsList, FindingRecord, ReviewRecord, RunDetail } from '../src/api/schemas.js';
+import type { RunView } from '../src/api/read-run.js';
+import type { AgentDto, ConventionsList, FindingRecord, ReviewRecord } from '../src/api/schemas.js';
 import {
   BUDGET_CHARS,
   dropEmpty,
@@ -42,15 +43,13 @@ const review = (findings: FindingRecord[], over: Partial<ReviewRecord> = {}): Re
 });
 
 const RUN_ID = '7f3c0000-0000-4000-8000-000000000000';
-const done = (r: ReviewRecord): RunDetail => ({
+const done = (r: ReviewRecord): RunView => ({
   run_id: RUN_ID,
-  pr_id: 'pr',
   agent_id: 'a',
   agent_name: 'sec',
   status: 'done',
   error: null,
   ran_at: null,
-  duration_ms: 1,
   review: r,
 });
 
@@ -77,7 +76,7 @@ describe('format', () => {
     expect(concise.structured.reused).toBe(true);
     expect(concise.text).toContain('acme/api#123 — sec: request_changes (score 42) · run 7f3c0000…');
     expect(concise.text).toContain('1. CRITICAL src/a.ts:42-48 — A title');
-    expect(concise.text).toContain(`devdigest_get_findings(run_id="${RUN_ID}", response_format="detailed")`);
+    expect(concise.text).toContain(`devdigest_get_findings(repo="acme/api", pr=123, run_id="${RUN_ID}", response_format="detailed")`);
 
     const detailed = formatRunResult({ repo: 'acme/api', pr: 123, agentName: 'sec', runId: RUN_ID, reused: false, run: done(r), format: 'detailed' });
     const f = detailed.structured.findings?.[0];
@@ -90,7 +89,7 @@ describe('format', () => {
   it('reports running, failed and cancelled runs as normal results with next steps', () => {
     const running = formatRunResult({ repo: 'a/b', pr: 1, agentName: 'sec', runId: RUN_ID, reused: false, run: undefined, format: 'concise' });
     expect(running.structured.status).toBe('running');
-    expect(running.structured.next).toBe(`Review still running. Call devdigest_get_findings(run_id="${RUN_ID}") in about a minute; do not start it again.`);
+    expect(running.structured.next).toBe(`Review still running. Call devdigest_get_findings(repo="a/b", pr=1, run_id="${RUN_ID}") in about a minute; do not start it again.`);
     const failed = formatRunResult({
       repo: 'a/b', pr: 1, agentName: 'sec', runId: RUN_ID, reused: false, format: 'concise',
       run: { ...done(review([])), status: 'failed', error: 'LLM down', review: null },

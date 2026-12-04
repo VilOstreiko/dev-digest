@@ -55,7 +55,7 @@ Repositories are `owner/name`, PRs are numbers. Every tool takes
 |---|---|---|---|
 | `devdigest_list_agents` | read | `response_format` | Agents with id, name, enabled flag and short description (detailed: provider, model, strategy, skill count). |
 | `devdigest_run_agent_on_pr` | write (costs LLM calls) | `repo`, `pr`, `agent`, `wait_seconds` (0-120, default 90) | The finished review (verdict, score, summary, up to 20 findings), or `run_id` plus a next step when it is still running. An active run of the same agent on the PR is reused (`reused: true`). |
-| `devdigest_get_findings` | read | `run_id`, or `repo` + `pr`; optional `agent`, `severity`, `limit` (1-100, default 20) | The latest review per agent, or one run. `limit` applies per review; counts are after the severity filter; failed or cancelled runs are listed only when newer than that agent's latest review. |
+| `devdigest_get_findings` | read | `repo` + `pr`; optional `run_id` (only that run), `agent`, `severity`, `limit` (1-100, default 20) | The latest review per agent on the PR, or one run when `run_id` is given (an unknown run id is an error). `limit` applies per review; counts are after the severity filter; failed or cancelled runs are listed only when newer than that agent's latest review. |
 | `devdigest_get_conventions` | read | `repo`, `status` (`accepted` default, `pending`, `rejected`, `all`), `limit` (1-100, default 30) | Extracted conventions with counts; detailed adds file:line evidence. |
 | `devdigest_get_blast_radius` | read | `repo`, `pr` | Always `status: not_implemented` (not an error); calls nothing. |
 
@@ -84,6 +84,7 @@ npm run build && npm run inspector
 
 - The five tools are listed in the order above, each with a title, description and annotations (read tools `readOnlyHint: true`; the run tool `readOnlyHint: false`, `openWorldHint: true`).
 - `devdigest_list_agents` returns agents; `devdigest_get_conventions` and `devdigest_get_findings` work on a seeded repo.
+- `devdigest_get_findings` without `run_id` returns the latest review per agent; with a `run_id` from the run tool it returns only that run, and an unknown `run_id` returns the "Run <id> not found on <owner/name>#<n>" error.
 - A bad `repo` (for example `acme`) returns an `isError` result with the `owner/name` hint.
 - `devdigest_get_blast_radius` returns `not_implemented` without an error flag.
 - The `review-pr` prompt is listed and renders the four steps.

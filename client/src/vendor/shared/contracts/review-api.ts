@@ -52,19 +52,6 @@ export const ReviewRunTarget = z.object({
 });
 export type ReviewRunTarget = z.infer<typeof ReviewRunTarget>;
 
-export const RunDetail = z.object({
-  run_id: z.string(),
-  pr_id: z.string().nullable(),
-  agent_id: z.string().nullable(),
-  agent_name: z.string().nullable(),
-  status: z.string().nullable(),
-  error: z.string().nullable(),
-  ran_at: z.string().nullable(),
-  duration_ms: z.number().int().nullable(),
-  review: ReviewRecord.nullable(),
-});
-export type RunDetail = z.infer<typeof RunDetail>;
-
 export const ReviewRunResponse = z.object({
   pr_id: z.string(),
   runs: z.array(ReviewRunTarget),

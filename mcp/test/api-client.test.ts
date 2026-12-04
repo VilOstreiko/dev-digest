@@ -44,7 +44,6 @@ describe('DevDigestApi', () => {
     const { client, fetchImpl } = api(async () => json([]));
     const err = await failure(client.listRuns('../etc/passwd'));
     expect(err.kind).toBe('validation');
-    expect((await failure(client.getRun('nope'))).kind).toBe('validation');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

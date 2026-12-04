@@ -13,7 +13,6 @@ export interface ErrorContext {
   log: Logger;
   repo?: string;
   pr?: number;
-  runId?: string;
   startingReview?: boolean;
 }
 
@@ -28,6 +27,8 @@ export function describeError(err: unknown, ctx: ErrorContext): string | undefin
         return `Repository ${err.subject} is not added to DevDigest. Add it in the DevDigest UI (Repos), then retry.`;
       case 'pr_not_found':
         return `PR #${err.subject} not found in ${ctx.repo ?? 'the repository'}. Check the number; DevDigest lists open and recently closed PRs.`;
+      case 'run_not_found':
+        return `Run ${err.subject} not found on ${ctx.repo ?? 'the repository'}#${ctx.pr ?? '?'}. Call devdigest_get_findings without run_id to see the latest reviews.`;
       case 'agent_not_found':
         return `Agent "${err.subject}" not found. Call devdigest_list_agents and pass an id from it.`;
       case 'agent_ambiguous':
@@ -44,9 +45,6 @@ export function describeError(err: unknown, ctx: ErrorContext): string | undefin
           ? 'DevDigest allows 10 review starts per minute. Wait a minute, or read existing results with devdigest_get_findings(repo, pr).'
           : 'DevDigest API rate limit reached. Wait a minute, then retry.';
       case 'not_found':
-        if (ctx.runId !== undefined) {
-          return `Run ${ctx.runId} not found. Call devdigest_get_findings with repo and pr to see the latest reviews.`;
-        }
         if (ctx.repo !== undefined && ctx.pr !== undefined) {
           return `PR #${ctx.pr} not found in ${ctx.repo}. Check the number; DevDigest lists open and recently closed PRs.`;
         }

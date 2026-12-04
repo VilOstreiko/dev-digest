@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RunDetail } from '../src/api/schemas.js';
+import type { RunView } from '../src/api/read-run.js';
 import { waitForRun } from '../src/domain/wait.js';
 
-const run = (status: string): RunDetail => ({
+const run = (status: string): RunView => ({
   run_id: 'r',
-  pr_id: 'p',
   agent_id: 'a',
   agent_name: 'agent',
   status,
   error: null,
   ran_at: null,
-  duration_ms: null,
   review: null,
 });
 
@@ -20,27 +18,27 @@ describe('waitForRun', () => {
   it('returns at the first non-running status', async () => {
     vi.useFakeTimers();
     const statuses = ['running', 'running', 'done'];
-    const getRun = vi.fn(async () => run(statuses.shift() ?? 'done'));
-    const pending = waitForRun(getRun, { timeoutMs: 90_000 });
+    const poll = vi.fn(async () => run(statuses.shift() ?? 'done'));
+    const pending = waitForRun(poll, { timeoutMs: 90_000 });
     await vi.advanceTimersByTimeAsync(6000);
     await expect(pending).resolves.toMatchObject({ kind: 'finished', run: { status: 'done' } });
-    expect(getRun).toHaveBeenCalledTimes(3);
+    expect(poll).toHaveBeenCalledTimes(3);
   });
 
   it('returns the last running snapshot at the timeout', async () => {
     vi.useFakeTimers();
-    const getRun = vi.fn(async () => run('running'));
-    const pending = waitForRun(getRun, { timeoutMs: 7000, intervalMs: 3000 });
+    const poll = vi.fn(async () => run('running'));
+    const pending = waitForRun(poll, { timeoutMs: 7000, intervalMs: 3000 });
     await vi.advanceTimersByTimeAsync(10_000);
     const outcome = await pending;
     expect(outcome.kind).toBe('timeout');
-    expect(getRun).toHaveBeenCalledTimes(4);
+    expect(poll).toHaveBeenCalledTimes(4);
   });
 
   it('makes no poll when the wait is 0', async () => {
-    const getRun = vi.fn(async () => run('running'));
-    await expect(waitForRun(getRun, { timeoutMs: 0 })).resolves.toEqual({ kind: 'timeout', last: undefined });
-    expect(getRun).not.toHaveBeenCalled();
+    const poll = vi.fn(async () => run('running'));
+    await expect(waitForRun(poll, { timeoutMs: 0 })).resolves.toEqual({ kind: 'timeout', last: undefined });
+    expect(poll).not.toHaveBeenCalled();
   });
 
   it('stops on failed or cancelled runs and uses injected clocks', async () => {

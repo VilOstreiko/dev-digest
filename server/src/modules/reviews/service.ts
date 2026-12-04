@@ -1,5 +1,5 @@
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunDetail, ReviewRunTarget, RunEventKind, RunTrace, Verdict } from '@devdigest/shared';
+import type { FindingActionKind, ReviewRunTarget, RunEventKind, RunTrace } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
@@ -70,15 +70,6 @@ export class ReviewService {
   /** All runs for a PR (any status), newest first — the run history (incl. failures). */
   async listRuns(workspaceId: string, prId: string) {
     return this.repo.listRunsForPull(workspaceId, prId);
-  }
-
-  async getRun(workspaceId: string, runId: string): Promise<RunDetail> {
-    const run = await this.repo.getRunForWorkspace(workspaceId, runId);
-    if (!run) throw new NotFoundError('Run not found');
-    const found = run.status === 'done' ? await this.repo.reviewForRun(workspaceId, runId) : undefined;
-    if (!found) return { ...run, review: null };
-    const dto = reviewToDto(found.review, found.findings, run.agent_name);
-    return { ...run, review: { ...dto, verdict: dto.verdict as Verdict | null } };
   }
 
   /** Delete one run from the history (+ its trace). */

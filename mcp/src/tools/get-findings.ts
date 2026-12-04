@@ -8,7 +8,8 @@ import {
   type ReviewInput,
   type UnfinishedRun,
 } from '../domain/format.js';
-import { SeverityEnum, checkFindingsMode } from '../domain/inputs.js';
+import { ResolveError } from '../api/resolve.js';
+import { SeverityEnum } from '../domain/inputs.js';
 import {
   CountsSchema,
   FindingSchema,
@@ -25,9 +26,13 @@ import {
 export const GET_FINDINGS = 'devdigest_get_findings';
 
 const inputSchema = z.object({
-  run_id: z.string().uuid().describe('run_id returned by devdigest_run_agent_on_pr.').optional(),
-  repo: repoField.optional(),
-  pr: prField.optional(),
+  repo: repoField,
+  pr: prField,
+  run_id: z
+    .string()
+    .uuid()
+    .describe('Optional: run_id returned by devdigest_run_agent_on_pr, to get only that run.')
+    .optional(),
   agent: z.string().describe('Only this agent (id or exact name).').optional(),
   severity: SeverityEnum.describe('Minimum severity; WARNING means WARNING and CRITICAL.').optional(),
   limit: limitField(20),
@@ -35,8 +40,8 @@ const inputSchema = z.object({
 });
 
 const outputSchema = z.object({
-  repo: z.string().optional(),
-  pr: z.number().optional(),
+  repo: z.string(),
+  pr: z.number(),
   reviews: z.array(
     z.object({
       run_id: z.string(),
@@ -66,11 +71,16 @@ const time = (iso: string | null): number => {
   return Number.isNaN(t) ? 0 : t;
 };
 
-function newestReviewPerAgent(reviews: readonly ReviewRecord[], agentId: string | undefined): ReviewInput[] {
+function newestReviewPerAgent(
+  reviews: readonly ReviewRecord[],
+  agentId: string | undefined,
+  runId: string | undefined,
+): ReviewInput[] {
   const latest = new Map<string, ReviewRecord>();
   for (const r of reviews) {
     if (r.kind !== 'review') continue;
     if (agentId !== undefined && r.agent_id !== agentId) continue;
+    if (runId !== undefined && r.run_id !== runId) continue;
     const key = r.agent_id ?? r.agent_name ?? r.id;
     const current = latest.get(key);
     if (!current || time(r.created_at) > time(current.created_at)) latest.set(key, r);
@@ -88,6 +98,7 @@ function unfinishedRuns(
   runs: readonly RunSummary[],
   reviews: readonly ReviewInput[],
   agentId: string | undefined,
+  runId: string | undefined,
 ): UnfinishedRun[] {
   const lastReviewAt = new Map<string, number>();
   for (const { review } of reviews) {
@@ -98,6 +109,7 @@ function unfinishedRuns(
   const newestFirst = [...runs].sort((a, b) => time(b.ran_at) - time(a.ran_at));
   for (const run of newestFirst) {
     if (agentId !== undefined && run.agent_id !== agentId) continue;
+    if (runId !== undefined && run.run_id !== runId) continue;
     const status = runStatusOf(run.status);
     if (status === 'done') continue;
     const agentKey = run.agent_id ?? run.run_id;
@@ -123,66 +135,33 @@ export function registerGetFindings(server: McpServer, deps: ToolDeps): void {
     {
       title: 'Get review findings',
       description:
-        'Get the verdict and findings of a DevDigest review that already ran: pass run_id from devdigest_run_agent_on_pr, or repo + pr for the latest review of each agent on that pull request. Read-only and free; a run that is still going is reported as running instead of results. Filter with severity (that level and above), agent and limit; findings come sorted by severity.',
+        'Get the verdict and findings of DevDigest reviews that already ran on a pull request: pass repo + pr for the latest review of each agent, and add run_id from devdigest_run_agent_on_pr to get that one run. Read-only and free; a run that is still going is reported as running instead of results. Filter with severity (that level and above), agent and limit; findings come sorted by severity.',
       inputSchema,
       outputSchema,
       annotations: READ_ANNOTATIONS,
     },
     async (args): Promise<CallToolResult> => {
-      const ctx: ErrorContext = { apiUrl: deps.config.apiUrl, log: deps.log };
+      const ctx: ErrorContext = { apiUrl: deps.config.apiUrl, log: deps.log, repo: args.repo, pr: args.pr };
       const common = { limit: args.limit, format: args.response_format, minSeverity: args.severity };
       try {
-        const mode = checkFindingsMode(args);
-
-        if (mode.mode === 'run') {
-          ctx.runId = mode.run_id;
-          const agentId = args.agent ? (await deps.resolver.resolveAgent(args.agent)).id : undefined;
-          const run = await deps.api.getRun(mode.run_id);
-          if (agentId !== undefined && run.agent_id !== agentId) {
-            return ok(formatFindingsResult({ ...common, reviews: [], unfinished: [] }));
-          }
-          const agentName = run.agent_name ?? run.review?.agent_name ?? 'unknown agent';
-          if (runStatusOf(run.status) === 'done' && run.review) {
-            return ok(
-              formatFindingsResult({
-                ...common,
-                reviews: [{ run_id: run.run_id, agent_name: agentName, review: run.review }],
-                unfinished: [],
-              }),
-            );
-          }
-          const status = runStatusOf(run.status);
-          const unfinished: UnfinishedRun[] =
-            status === 'done'
-              ? []
-              : [
-                  {
-                    run_id: run.run_id,
-                    agent_name: agentName,
-                    status,
-                    ...(run.error ? { error: run.error } : {}),
-                  },
-                ];
-          return ok(formatFindingsResult({ ...common, reviews: [], unfinished }));
-        }
-
-        ctx.repo = mode.repo;
-        ctx.pr = mode.pr;
-        const repo = await deps.resolver.resolveRepo(mode.repo);
+        const repo = await deps.resolver.resolveRepo(args.repo);
         ctx.repo = repo.full_name;
         const agentId = args.agent ? (await deps.resolver.resolveAgent(args.agent)).id : undefined;
-        const { records, runs } = await deps.resolver.withPr(repo.id, mode.pr, async (prId) => {
+        const { records, runs } = await deps.resolver.withPr(repo.id, args.pr, async (prId) => {
           const [records, runs] = await Promise.all([deps.api.listReviews(prId), deps.api.listRuns(prId)]);
           return { records, runs };
         });
-        const reviews = newestReviewPerAgent(records, agentId);
+        if (args.run_id !== undefined && !runs.some((r) => r.run_id === args.run_id)) {
+          throw new ResolveError('run_not_found', args.run_id);
+        }
+        const reviews = newestReviewPerAgent(records, agentId, args.run_id);
         return ok(
           formatFindingsResult({
             ...common,
             repo: repo.full_name,
-            pr: mode.pr,
+            pr: args.pr,
             reviews,
-            unfinished: unfinishedRuns(runs, reviews, agentId),
+            unfinished: unfinishedRuns(runs, reviews, agentId, args.run_id),
           }),
         );
       } catch (err) {

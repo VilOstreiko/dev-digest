@@ -1,5 +1,7 @@
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { readRun } from '../api/read-run.js';
+import { ResolveError } from '../api/resolve.js';
 import { toToolError, type ErrorContext } from '../domain/errors.js';
 import { formatRunResult } from '../domain/format.js';
 import { waitForRun } from '../domain/wait.js';
@@ -69,17 +71,24 @@ export function registerRunAgentOnPr(server: McpServer, deps: ToolDeps): void {
         const resolvedAgent = await deps.resolver.resolveAgent(agent);
         ctx.repo = resolvedRepo.full_name;
         ctx.startingReview = true;
-        const target = await deps.resolver.withPr(resolvedRepo.id, pr, (prId) =>
-          deps.api.startReview(prId, resolvedAgent.id),
-        );
+        const { prId, target } = await deps.resolver.withPr(resolvedRepo.id, pr, async (id) => ({
+          prId: id,
+          target: await deps.api.startReview(id, resolvedAgent.id),
+        }));
         ctx.startingReview = false;
-        ctx.runId = target.run_id;
 
-        const outcome = await waitForRun(() => deps.api.getRun(target.run_id), {
-          timeoutMs: wait_seconds * 1000,
-          ...(deps.clock.sleep ? { sleep: deps.clock.sleep } : {}),
-          ...(deps.clock.now ? { now: deps.clock.now } : {}),
-        });
+        const outcome = await waitForRun(
+          async () => {
+            const view = await readRun(deps.api, prId, target.run_id);
+            if (!view) throw new ResolveError('run_not_found', target.run_id);
+            return view;
+          },
+          {
+            timeoutMs: wait_seconds * 1000,
+            ...(deps.clock.sleep ? { sleep: deps.clock.sleep } : {}),
+            ...(deps.clock.now ? { now: deps.clock.now } : {}),
+          },
+        );
         const run = outcome.kind === 'finished' ? outcome.run : outcome.last;
 
         return ok(

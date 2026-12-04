@@ -7,7 +7,6 @@ import {
   RepoList,
   ReviewList,
   ReviewRunResponse,
-  RunDetail,
   RunSummaryList,
   type AgentDto,
   type PullDto,
@@ -203,10 +202,6 @@ export class DevDigestApi {
 
   async listReviews(prId: string): Promise<ReviewRecord[]> {
     return this.request('GET', ['pulls', uuidSegment(prId, 'PR id'), 'reviews'], ReviewList);
-  }
-
-  async getRun(runId: string): Promise<z.infer<typeof RunDetail>> {
-    return this.request('GET', ['runs', uuidSegment(runId, 'run id')], RunDetail);
   }
 
   async listConventions(repoId: string): Promise<z.infer<typeof ConventionsList>> {

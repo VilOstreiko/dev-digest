@@ -7,6 +7,15 @@ A new standalone package `mcp/` (binary `devdigest-mcp`) runs a local stdio MCP 
 
 Done when every item under "Definition of Done" is checked.
 
+## Revision 1 (2026-12-03) — supersedes the parts below that mention `GET /runs/:id` or `RunDetail`
+User decision: keep server changes to the minimum. `GET /runs/:id` and the `RunDetail` contract are **reverted**; the idempotent `POST /pulls/:id/review` with `ReviewRunTarget.reused` (S10) **stays**; `scripts/dev.sh --mcp` **stays**.
+- server: remove the route, `ReviewService.getRun`, `getRunForWorkspace`, `reviewForRun`, their `ReviewRepository` delegators, `RunDetail` from both `vendor/shared` copies, its `contracts.test.ts` cases and the `GET /runs/:id` it-test cases; restore the `reviews/routes.ts` header route list. Decision 17 no longer applies (there is no `getRun`).
+- mcp: no `GET /runs/:id`. A run's state is read from the existing `GET /pulls/:id/runs` (`RunSummary.status`, `error`) and its review from `GET /pulls/:id/reviews` (`ReviewRecord.run_id`). The MCP assembles a local run view from these two; `RunDetail` is no longer an API schema.
+- `devdigest_get_findings`: `repo` and `pr` are always required; `run_id` is an optional filter to one run on that PR. No XOR check. Texts per Appendix A (updated).
+- `devdigest_run_agent_on_pr`: polls `GET /pulls/:id/runs` every 3 s for its `run_id`; when `done`, reads the review with that `run_id` from `GET /pulls/:id/reviews`. Its `next` text and the concise example carry `repo` and `pr`.
+- API changes after the revision: only the `POST /pulls/:id/review` behaviour change and `reused` on `ReviewRunTarget`.
+- The MCP consumes: `/agents`, `/repos`, `/repos/:id/pulls`, `/pulls/:id/review`, `/pulls/:id/runs`, `/pulls/:id/reviews`, `/repos/:id/conventions`.
+
 ## Scope
 - In:
   - the `mcp/` package: tools, prompt, instructions, tests, smoke script, docs;
@@ -463,12 +472,12 @@ flowchart LR
 - [ ] `review-pr` prompt is listed and renders the four-step scenario.
 - [ ] `POST /pulls/:id/review` reuses a running run per PR + agent (`reused: true`), including under two concurrent requests, and its it-tests pass.
 - [ ] The run tool reports `reused` from the API and returns a review within the wait, or `run_id` plus a next step.
-- [ ] `get_findings` works by `run_id` and by `repo` + `pr`; filters and the truncation hint work; unfinished runs return a status, not an error.
+- [ ] `get_findings` works by `repo` + `pr`, optionally narrowed by `run_id`; filters and the truncation hint work; unfinished runs return a status, not an error.
 - [ ] `get_conventions` defaults to `accepted`.
 - [ ] Blast radius returns `not_implemented` as a non-error result.
 - [ ] Every error case in decision 13 returns `isError` text with a next step and no stack.
 - [ ] Nothing is written to stdout except the protocol (test passes).
-- [ ] `GET /runs/:id` passes its it-tests; `RunDetail` and `ReviewRunTarget` are identical in both vendor copies.
+- [ ] (Revision 1) No `GET /runs/:id` and no `RunDetail` remain in server, client or mcp; `ReviewRunTarget` is identical in both vendor copies.
 - [ ] `./scripts/dev.sh --mcp` builds `mcp/dist`, rebuilds on edits and leaves no watcher after Ctrl-C; without `--mcp` the script is unchanged.
 - [ ] `.mcp.json` connects in Claude Code (`/mcp`), and the Inspector checklist passes.
 - [ ] Smoke on the largest seeded PR shows every response under 10k estimated tokens.
@@ -582,7 +591,7 @@ response_format: z.enum(['concise','detailed']).default('concise')
   Token is logged in plain text; admin route lacks a role check.
   1. CRITICAL src/auth/login.ts:42-48 — Access token written to logs
   2. WARNING src/routes/admin.ts:10 — Route lacks role check
-  Showing 2 of 2. Filter or expand with devdigest_get_findings(run_id="7f3c…", response_format="detailed").
+  Showing 2 of 2. Filter or expand with devdigest_get_findings(repo="acme/api", pr=123, run_id="7f3c…", response_format="detailed").
   ```
 - Annotations: `readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true`
 - Errors (plus shared):
@@ -590,18 +599,18 @@ response_format: z.enum(['concise','detailed']).default('concise')
   - `Agent name "<x>" matches <n> agents. Pass the id from devdigest_list_agents.`
   - `DevDigest allows 10 review starts per minute. Wait a minute, or read existing results with devdigest_get_findings(repo, pr).`
 - Failed/cancelled run is a normal result: `status: 'failed'`, `error: "<reason>"`, `next: "Check the run in the DevDigest UI or retry; existing reviews: devdigest_get_findings(repo, pr)."`
-- Running result `next`: `Review still running. Call devdigest_get_findings(run_id="<id>") in about a minute; do not start it again.`
+- Running result `next`: `Review still running. Call devdigest_get_findings(repo="<owner/name>", pr=<n>, run_id="<id>") in about a minute; do not start it again.`
 
 ### 3. `devdigest_get_findings`
 - Title: `Get review findings`
 - Description:
   ```
-  Get the verdict and findings of a DevDigest review that already ran: pass run_id from devdigest_run_agent_on_pr, or repo + pr for the latest review of each agent on that pull request. Read-only and free; a run that is still going is reported as running instead of results. Filter with severity (that level and above), agent and limit; findings come sorted by severity.
+  Get the verdict and findings of DevDigest reviews that already ran on a pull request: pass repo + pr for the latest review of each agent, and add run_id from devdigest_run_agent_on_pr to get that one run. Read-only and free; a run that is still going is reported as running instead of results. Filter with severity (that level and above), agent and limit; findings come sorted by severity.
   ```
-- Input (either `run_id`, or `repo` + `pr`; the XOR is checked in the handler and returned as a tool error):
+- Input (`repo` and `pr` always required; `run_id` narrows to one run on that PR):
   ```ts
-  { run_id?: z.string().uuid().describe('run_id returned by devdigest_run_agent_on_pr.'),
-    repo?, pr?,
+  { repo, pr,
+    run_id?: z.string().uuid().describe('Optional: run_id returned by devdigest_run_agent_on_pr, to get only that run.'),
     agent?: z.string().describe('Only this agent (id or exact name).'),
     severity?: z.enum(['CRITICAL','WARNING','SUGGESTION']).describe('Minimum severity; WARNING means WARNING and CRITICAL.'),
     limit?: z.number().int().min(1).max(100).default(20),
@@ -609,7 +618,7 @@ response_format: z.enum(['concise','detailed']).default('concise')
   ```
 - Output:
   ```ts
-  { repo?: string; pr?: number;
+  { repo: string; pr: number;
     reviews: Array<{ run_id: string; agent_name: string;
                      verdict: string; score: number; summary: string;
                      findings: Finding[]; total_findings: number;
@@ -621,8 +630,7 @@ response_format: z.enum(['concise','detailed']).default('concise')
   ```
 - Annotations: `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`
 - Errors (plus shared):
-  - `Pass either run_id, or repo and pr — not both and not neither.`
-  - `Run <id> not found. Call devdigest_get_findings with repo and pr to see the latest reviews.`
+  - `Run <id> not found on <owner/name>#<n>. Call devdigest_get_findings without run_id to see the latest reviews.`
 - Hints (not errors):
   - `No reviews yet for <owner/name>#<n>. Run one with devdigest_run_agent_on_pr.`
   - `Showing <k> of <total>. Narrow with severity="CRITICAL" or agent, or raise limit (max 100).`

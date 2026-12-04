@@ -4,9 +4,9 @@ import type {
   ConventionsList,
   FindingRecord,
   ReviewRecord,
-  RunDetail,
   Severity,
 } from '../api/schemas.js';
+import type { RunView } from '../api/read-run.js';
 import { MAX_LIMIT, type ResponseFormat } from './inputs.js';
 
 export interface Formatted<S> {
@@ -257,8 +257,8 @@ export interface RunToolOut {
 
 export const NEXT_FAILED =
   'Check the run in the DevDigest UI or retry; existing reviews: devdigest_get_findings(repo, pr).';
-export const nextRunning = (runId: string): string =>
-  `Review still running. Call devdigest_get_findings(run_id="${runId}") in about a minute; do not start it again.`;
+export const nextRunning = (repo: string, pr: number, runId: string): string =>
+  `Review still running. Call devdigest_get_findings(repo="${repo}", pr=${pr}, run_id="${runId}") in about a minute; do not start it again.`;
 
 export function runStatusOf(status: string | null): RunStatus {
   return status === 'done' || status === 'running' || status === 'cancelled' ? status : 'failed';
@@ -270,7 +270,7 @@ export function formatRunResult(input: {
   agentName: string;
   runId: string;
   reused: boolean;
-  run: RunDetail | undefined;
+  run: RunView | undefined;
   format: ResponseFormat;
 }): Formatted<RunToolOut> {
   const { repo, pr, runId, reused, run, format } = input;
@@ -281,7 +281,7 @@ export function formatRunResult(input: {
   const reusedNote = reused ? ' (reused an already running review)' : '';
 
   if (status === 'running') {
-    const next = nextRunning(runId);
+    const next = nextRunning(repo, pr, runId);
     return {
       text: `${head}: review still running · run ${shortId(runId)}${reusedNote}\n${next}`,
       structured: { ...base, next },
@@ -298,7 +298,7 @@ export function formatRunResult(input: {
 
   const review = run?.review;
   if (!review) {
-    const next = `Review finished but is not available yet. Call devdigest_get_findings(run_id="${runId}").`;
+    const next = `Review finished but is not available yet. Call devdigest_get_findings(repo="${repo}", pr=${pr}, run_id="${runId}").`;
     return { text: `${head}: review done · run ${shortId(runId)}${reusedNote}\n${next}`, structured: { ...base, next } };
   }
 
@@ -316,8 +316,8 @@ export function formatRunResult(input: {
       ...(view.summary ? [view.summary] : []),
       ...findingLines(trimmed.findings, format),
       truncated
-        ? `Showing ${shown} of ${trimmed.total_findings}. Filter or expand with devdigest_get_findings(run_id="${runId}", severity="CRITICAL").`
-        : `Showing ${shown} of ${trimmed.total_findings}. Expand with devdigest_get_findings(run_id="${runId}", response_format="detailed").`,
+        ? `Showing ${shown} of ${trimmed.total_findings}. Filter or expand with devdigest_get_findings(repo="${repo}", pr=${pr}, run_id="${runId}", severity="CRITICAL").`
+        : `Showing ${shown} of ${trimmed.total_findings}. Expand with devdigest_get_findings(repo="${repo}", pr=${pr}, run_id="${runId}", response_format="detailed").`,
     ];
     return {
       text: lines.join('\n'),

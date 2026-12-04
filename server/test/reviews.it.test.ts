@@ -448,56 +448,6 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     return row!;
   }
 
-  it('GET /runs/:id returns the done run with the same review as /pulls/:id/reviews', async () => {
-    const app = await appWith(REVIEW_FIXTURE);
-    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
-    const agent = await createAgent(app, 'RunDetailAgent');
-    const started = (
-      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } })
-    ).json();
-    const runId = started.runs[0].run_id as string;
-    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
-
-    const res = await app.inject({ method: 'GET', url: `/runs/${runId}` });
-    expect(res.statusCode).toBe(200);
-    const detail = res.json();
-    expect(detail).toMatchObject({
-      run_id: runId,
-      pr_id: pr.id,
-      agent_id: agent.id,
-      agent_name: 'RunDetailAgent',
-      status: 'done',
-      error: null,
-    });
-    expect(detail.review.verdict).toBe('request_changes');
-
-    const reviews = (await app.inject({ method: 'GET', url: `/pulls/${pr.id}/reviews` })).json();
-    expect(detail.review.findings).toEqual(reviews[0].findings);
-    await app.close();
-  });
-
-  it('GET /runs/:id returns review null while running, 404 for unknown and 422 for a bad id', async () => {
-    const app = await appWith(REVIEW_FIXTURE);
-    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
-    const agent = await createAgent(app, 'RunningDetailAgent');
-    const run = await insertRunningRun(pr.id, agent.id);
-
-    const running = (await app.inject({ method: 'GET', url: `/runs/${run.id}` })).json();
-    expect(running.status).toBe('running');
-    expect(running.review).toBeNull();
-
-    const missing = await app.inject({
-      method: 'GET',
-      url: '/runs/00000000-0000-4000-8000-000000000000',
-    });
-    expect(missing.statusCode).toBe(404);
-    expect(missing.json().error.code).toBe('not_found');
-
-    const bad = await app.inject({ method: 'GET', url: '/runs/not-a-uuid' });
-    expect(bad.statusCode).toBe(422);
-    await app.close();
-  });
-
   it('POST /pulls/:id/review reuses a running run and starts a new one once none is active', async () => {
     const app = await appWith(REVIEW_FIXTURE);
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);

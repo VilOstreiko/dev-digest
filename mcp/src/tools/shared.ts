@@ -9,7 +9,7 @@ import type { Logger } from '../logger.js';
 
 export type Api = Pick<
   DevDigestApi,
-  'listAgents' | 'startReview' | 'listRuns' | 'listReviews' | 'getRun' | 'listConventions'
+  'listAgents' | 'startReview' | 'listRuns' | 'listReviews' | 'listConventions'
 >;
 
 export interface Clock {

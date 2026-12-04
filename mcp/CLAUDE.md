@@ -37,9 +37,9 @@ Package manager: **npm**. Versions are pinned exactly.
 ## Gotchas
 
 - Run `npm run build` after editing `src/`; `.mcp.json` runs `dist/`. Restart the server with `/mcp` in Claude Code.
-- `GET /runs/:id` (`RunDetail`) and the `reused` flag of `POST /pulls/:id/review` come from the server; an older API without them gives a "contract mismatch" error.
+- The `reused` flag of `POST /pulls/:id/review` comes from the server; an older API without it gives a "contract mismatch" error. A run's state is read from `GET /pulls/:id/runs` and its review from `GET /pulls/:id/reviews` (`src/api/read-run.ts`); there is no per-run endpoint.
 - `DEVDIGEST_MCP_WAIT_SECONDS` (default 90, clamp 0-120) is also the advertised default of `wait_seconds`.
-- `get_findings`: `limit` applies per review, counts are after the severity filter, failed or cancelled runs show only when newer than that agent's latest review.
+- `get_findings`: `repo` and `pr` are required, `run_id` only filters to one run on that PR (unknown run id gives an error). `limit` applies per review, counts are after the severity filter, failed or cancelled runs show only when newer than that agent's latest review.
 - A handler that returns `ok(...)` or an error result must be annotated `Promise<CallToolResult>`; see INSIGHTS.md.
 
 ## Do not touch

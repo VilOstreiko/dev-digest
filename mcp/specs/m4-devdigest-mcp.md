@@ -20,7 +20,8 @@ running Fastify API, registered at project scope through a root `.mcp.json`.
   2. `devdigest_run_agent_on_pr` — the only write tool; costs LLM calls; waits up to
      `wait_seconds` (default 90, max 120), else returns `run_id` and a next step; reports
      `reused` when the server returned an already running run.
-  3. `devdigest_get_findings` — by `run_id`, or `repo` + `pr` (+ `agent`, `severity`
+  3. `devdigest_get_findings` — `repo` + `pr` (required) with an optional `run_id`
+     filter (+ `agent`, `severity`
      as "this level and above", `limit`); unfinished runs are reported as a status.
   4. `devdigest_get_conventions` — `status` defaults to `accepted`.
   5. `devdigest_get_blast_radius` — honest `not_implemented` stub, makes no API call.
@@ -35,8 +36,9 @@ running Fastify API, registered at project scope through a root `.mcp.json`.
 - **Instructions.** Server `instructions` of 300-600 chars; no `_meta["anthropic/alwaysLoad"]`.
 - **Errors.** `isError: true` with an actionable next step and no stack trace; validation
   errors are tool execution errors. A failed or cancelled run is a normal result.
-- **Server dependency.** `GET /runs/:id` and the idempotent `POST /pulls/:id/review`
-  (see `server/specs/m4-run-detail.md`). The guard against a second paid run lives in the
+- **Server dependency.** The idempotent `POST /pulls/:id/review` with `reused`.
+  Run state comes from `GET /pulls/:id/runs` and
+  `GET /pulls/:id/reviews`. The guard against a second paid run lives in the
   server, not in the MCP.
 - **Wiring.** Root `.mcp.json` runs `node mcp/dist/index.js`; `scripts/dev.sh --mcp` builds
   `mcp/` and keeps `dist/` fresh; CI workflow `mcp.yml`.
@@ -49,7 +51,7 @@ running Fastify API, registered at project scope through a root `.mcp.json`.
 - Server `instructions` are 300-600 chars; no `alwaysLoad` meta; `review-pr` is listed.
 - The run tool returns a review within the wait, or `run_id` plus a next step, and passes
   `reused` through from the API.
-- `get_findings` works by `run_id` and by `repo` + `pr`; filters and the truncation hint work.
+- `get_findings` takes `repo` + `pr` (required) with an optional `run_id` filter; filters and the truncation hint work.
 - `get_conventions` defaults to `accepted`.
 - Blast radius returns `not_implemented` as a non-error result.
 - Every error case returns `isError` text with a next step and no stack.

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../src/api/client.js';
-import { AGENT, PR_ID, RUN_ID, call, connect, finding, makeApi, review, runDetail, type Connected } from './helpers.js';
+import { AGENT, PR_ID, RUN_ID, call, connect, finding, makeApi, review, runSummary, type Connected } from './helpers.js';
 
 let c: Connected | undefined;
 afterEach(async () => {
@@ -11,20 +10,29 @@ afterEach(async () => {
 const OTHER = { ...AGENT, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', name: 'style' };
 
 describe('devdigest_get_findings', () => {
-  it('by run_id: reports running and failed runs as statuses, done runs as reviews', async () => {
-    const api = makeApi();
+  it('with run_id: narrows to that run and reports running and failed runs as statuses', async () => {
+    const api = makeApi({ runs: [runSummary()] });
     c = await connect(api);
-    const running = await call(c, 'devdigest_get_findings', { run_id: RUN_ID });
+    const base = { repo: 'acme/api', pr: 123, run_id: RUN_ID };
+    const running = await call(c, 'devdigest_get_findings', base);
     expect(running.isError).toBeFalsy();
-    expect(running.structured).toMatchObject({ reviews: [], unfinished_runs: [{ run_id: RUN_ID, status: 'running' }] });
+    expect(running.structured).toMatchObject({ repo: 'acme/api', pr: 123, reviews: [], unfinished_runs: [{ run_id: RUN_ID, status: 'running' }] });
 
-    api.getRun.mockResolvedValue(runDetail({ status: 'failed', error: 'LLM down' }));
-    const failed = await call(c, 'devdigest_get_findings', { run_id: RUN_ID });
+    api.listRuns.mockResolvedValue([runSummary({ status: 'failed', error: 'LLM down' })]);
+    const failed = await call(c, 'devdigest_get_findings', base);
     expect(failed.structured).toMatchObject({ unfinished_runs: [{ status: 'failed', error: 'LLM down' }] });
 
-    api.getRun.mockResolvedValue(runDetail({ status: 'done', review: review([finding({ severity: 'CRITICAL' })]) }));
-    const done = await call(c, 'devdigest_get_findings', { run_id: RUN_ID, response_format: 'detailed' });
+    api.listRuns.mockResolvedValue([
+      runSummary({ status: 'done' }),
+      runSummary({ run_id: 'run-other', status: 'running' }),
+    ]);
+    api.listReviews.mockResolvedValue([
+      review([finding({ severity: 'CRITICAL' })]),
+      review([], { id: 'r2', run_id: 'run-other-done', summary: 'other' }),
+    ]);
+    const done = await call(c, 'devdigest_get_findings', { ...base, response_format: 'detailed' });
     expect(done.structured).toMatchObject({ reviews: [{ run_id: RUN_ID, verdict: 'request_changes', total_findings: 1 }], unfinished_runs: [] });
+    expect((done.structured?.reviews as unknown[]).length).toBe(1);
     expect(((done.structured?.reviews as Array<{ findings: Array<Record<string, unknown>> }>)[0]?.findings[0])).toHaveProperty('rationale');
   });
 
@@ -76,21 +84,14 @@ describe('devdigest_get_findings', () => {
     expect(none.structured?.hint).toBe('No reviews yet for acme/api#123. Run one with devdigest_run_agent_on_pr.');
   });
 
-  it('returns the XOR error and the run-not-found error', async () => {
-    c = await connect();
-    const both = await call(c, 'devdigest_get_findings', { run_id: RUN_ID, repo: 'acme/api', pr: 1 });
-    expect(both.isError).toBe(true);
-    expect(both.text).toBe('Pass either run_id, or repo and pr — not both and not neither.');
-    const neither = await call(c, 'devdigest_get_findings', {});
-    expect(neither.text).toBe('Pass either run_id, or repo and pr — not both and not neither.');
-    const half = await call(c, 'devdigest_get_findings', { repo: 'acme/api' });
-    expect(half.isError).toBe(true);
-
-    c.api.getRun.mockRejectedValue(new ApiError('not_found', 'Run not found', { status: 404 }));
-    const missing = await call(c, 'devdigest_get_findings', { run_id: RUN_ID });
+  it('rejects a run_id that is not among the PR runs, and requires repo and pr', async () => {
+    c = await connect(makeApi({ runs: [runSummary({ run_id: 'run-known' })] }));
+    const missing = await call(c, 'devdigest_get_findings', { repo: 'acme/api', pr: 123, run_id: RUN_ID });
     expect(missing.isError).toBe(true);
-    expect(missing.text).toBe(`Run ${RUN_ID} not found. Call devdigest_get_findings with repo and pr to see the latest reviews.`);
-    const badId = await call(c, 'devdigest_get_findings', { run_id: 'not-a-uuid' });
+    expect(missing.text).toBe(`Run ${RUN_ID} not found on acme/api#123. Call devdigest_get_findings without run_id to see the latest reviews.`);
+    const noPr = await call(c, 'devdigest_get_findings', { run_id: RUN_ID });
+    expect(noPr.isError).toBe(true);
+    const badId = await call(c, 'devdigest_get_findings', { repo: 'acme/api', pr: 123, run_id: 'not-a-uuid' });
     expect(badId.isError).toBe(true);
   });
 });

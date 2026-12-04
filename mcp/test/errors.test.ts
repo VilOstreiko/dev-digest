@@ -34,15 +34,15 @@ describe('toToolError', () => {
       '10 review starts per minute',
     );
     expect(textOf(new ApiError('rate_limited', 'x', { status: 429 }))).toContain('rate limit');
-    expect(textOf(new ApiError('not_found', 'x'), { runId: 'rid' })).toBe(
-      'Run rid not found. Call devdigest_get_findings with repo and pr to see the latest reviews.',
+    expect(textOf(new ResolveError('run_not_found', 'rid'), { repo: 'acme/api', pr: 7 })).toBe(
+      'Run rid not found on acme/api#7. Call devdigest_get_findings without run_id to see the latest reviews.',
     );
-    expect(textOf(new ApiError('contract', 'x', { method: 'GET', path: '/runs/1' }))).toBe(
-      'Unexpected response from the DevDigest API (GET /runs/1). The API and devdigest-mcp may be out of sync: rebuild mcp/ and restart the API.',
+    expect(textOf(new ApiError('contract', 'x', { method: 'GET', path: '/pulls/1/runs' }))).toBe(
+      'Unexpected response from the DevDigest API (GET /pulls/1/runs). The API and devdigest-mcp may be out of sync: rebuild mcp/ and restart the API.',
     );
     expect(textOf(new ApiError('server', 'x', { status: 500 }))).toContain('HTTP 500');
     expect(textOf(new ApiError('validation', 'bad id'))).toContain('bad id');
-    expect(textOf(new InputError('Pass either run_id, or repo and pr — not both and not neither.'))).toContain('Pass either');
+    expect(textOf(new InputError('pr must be at least 1.'))).toBe('pr must be at least 1.');
   });
 
   it('hides unexpected errors and sends the stack only to stderr', () => {

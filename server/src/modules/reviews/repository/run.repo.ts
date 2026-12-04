@@ -3,17 +3,6 @@ import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { RunSummary, RunTrace } from '@devdigest/shared';
 
-export interface RunRecord {
-  run_id: string;
-  pr_id: string | null;
-  agent_id: string | null;
-  agent_name: string | null;
-  status: string | null;
-  error: string | null;
-  ran_at: string | null;
-  duration_ms: number | null;
-}
-
 // ---- in-flight / history --------------------------------------------------
 
 /** In-flight runs for a PR (status='running') — the server-side source of
@@ -45,29 +34,6 @@ export async function activeRunsForPull(
     agent_name: r.agentName ?? null,
     ran_at: r.ranAt ? r.ranAt.toISOString() : null,
   }));
-}
-
-export async function getRunForWorkspace(
-  db: Db,
-  workspaceId: string,
-  runId: string,
-): Promise<RunRecord | undefined> {
-  const [row] = await db
-    .select({ run: t.agentRuns, agentName: t.agents.name })
-    .from(t.agentRuns)
-    .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
-    .where(and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.id, runId)));
-  if (!row) return undefined;
-  return {
-    run_id: row.run.id,
-    pr_id: row.run.prId,
-    agent_id: row.run.agentId,
-    agent_name: row.agentName ?? null,
-    status: row.run.status,
-    error: row.run.error,
-    ran_at: row.run.ranAt ? row.run.ranAt.toISOString() : null,
-    duration_ms: row.run.durationMs,
-  };
 }
 
 /** All runs for a PR (any status), newest first — the PR run history. */

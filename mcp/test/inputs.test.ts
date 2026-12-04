@@ -7,7 +7,6 @@ import {
   RepoSlug,
   ResponseFormat,
   SeverityEnum,
-  checkFindingsMode,
 } from '../src/domain/inputs.js';
 
 describe('inputs', () => {
@@ -34,13 +33,5 @@ describe('inputs', () => {
     expect(SeverityEnum.safeParse('info').success).toBe(false);
     expect(ResponseFormat.safeParse('detailed').success).toBe(true);
     expect(ResponseFormat.safeParse('verbose').success).toBe(false);
-  });
-
-  it('requires run_id XOR repo + pr', () => {
-    expect(checkFindingsMode({ run_id: 'r' })).toEqual({ mode: 'run', run_id: 'r' });
-    expect(checkFindingsMode({ repo: 'a/b', pr: 3 })).toEqual({ mode: 'pull', repo: 'a/b', pr: 3 });
-    for (const bad of [{}, { run_id: 'r', repo: 'a/b', pr: 3 }, { repo: 'a/b' }, { pr: 3 }, { run_id: 'r', pr: 3 }]) {
-      expect(() => checkFindingsMode(bad)).toThrow(InputError);
-    }
   });
 });

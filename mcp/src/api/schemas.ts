@@ -87,19 +87,6 @@ export const RunSummary = z.object({
 });
 export type RunSummary = z.infer<typeof RunSummary>;
 
-export const RunDetail = z.object({
-  run_id: z.string(),
-  pr_id: z.string().nullable(),
-  agent_id: z.string().nullable(),
-  agent_name: z.string().nullable(),
-  status: z.string().nullable(),
-  error: z.string().nullable(),
-  ran_at: z.string().nullable(),
-  duration_ms: z.number().int().nullable(),
-  review: ReviewRecord.nullable(),
-});
-export type RunDetail = z.infer<typeof RunDetail>;
-
 export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
 export type ConventionStatus = z.infer<typeof ConventionStatus>;
 

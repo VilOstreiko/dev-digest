@@ -4,6 +4,7 @@ import type { AgentDto, RepoDto } from './schemas.js';
 export type ResolveErrorKind =
   | 'repo_not_found'
   | 'pr_not_found'
+  | 'run_not_found'
   | 'agent_not_found'
   | 'agent_ambiguous';
 

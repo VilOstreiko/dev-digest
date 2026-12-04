@@ -30,28 +30,9 @@ export const ResponseFormat = z.enum(['concise', 'detailed'], {
 });
 export type ResponseFormat = z.infer<typeof ResponseFormat>;
 
-export const FINDINGS_MODE_MESSAGE = 'Pass either run_id, or repo and pr — not both and not neither.';
-
 export class InputError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'InputError';
   }
-}
-
-export type FindingsMode =
-  | { mode: 'run'; run_id: string }
-  | { mode: 'pull'; repo: string; pr: number };
-
-export function checkFindingsMode(input: {
-  run_id?: string | undefined;
-  repo?: string | undefined;
-  pr?: number | undefined;
-}): FindingsMode {
-  const hasRun = input.run_id !== undefined;
-  const hasPull = input.repo !== undefined || input.pr !== undefined;
-  if (hasRun === hasPull) throw new InputError(FINDINGS_MODE_MESSAGE);
-  if (input.run_id !== undefined) return { mode: 'run', run_id: input.run_id };
-  if (input.repo === undefined || input.pr === undefined) throw new InputError(FINDINGS_MODE_MESSAGE);
-  return { mode: 'pull', repo: input.repo, pr: input.pr };
 }
