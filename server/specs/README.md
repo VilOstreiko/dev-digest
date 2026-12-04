@@ -29,3 +29,4 @@ Read the relevant spec before implementing a feature.
 - [m3-intent-layer.md](m3-intent-layer.md) — PR intent classifier, stored intent, scope-aware review and out-of-scope filter, intent API
 - [m3-smart-diff.md](m3-smart-diff.md) — role classification of PR files, findings lines per file, smart-diff API
 - [m4-review-run-reuse.md](m4-review-run-reuse.md) — idempotent `POST /pulls/:id/review` reuses an active run per PR + agent (`reused`)
+- [m4-endpoint-extractor.md](m4-endpoint-extractor.md) — multi-line routes, comment stripping and server-only receivers in the endpoint/cron extractor; indexer v3
