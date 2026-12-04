@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 
 export const s = {
+  topGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(480px, 1fr))",
+    gap: "var(--gap)",
+    alignItems: "start",
+  } satisfies CSSProperties,
   descriptionBox: {
     border: "1px solid var(--border)",
     borderRadius: 8,

@@ -1,0 +1,127 @@
+"use client";
+
+import React from "react";
+import { useTranslations } from "next-intl";
+import type { DownstreamImpact } from "@devdigest/shared";
+import { GRAPH_WIDTH, NODE_HEIGHT, NODE_WIDTH } from "./constants";
+import {
+  callerHrefFor,
+  hasCallers,
+  layoutGraph,
+  truncateLabel,
+  type GraphNode,
+} from "./helpers";
+import { NODE_COLORS, s } from "./styles";
+
+interface BlastGraphProps {
+  downstream: DownstreamImpact[];
+  repoFullName: string | null;
+  indexedSha: string | null;
+}
+
+function NodeShape({ node }: { node: GraphNode }) {
+  const colors = NODE_COLORS[node.kind];
+  const body = (
+    <>
+      <title>{node.label}</title>
+      <rect
+        x={node.x}
+        y={node.y}
+        width={NODE_WIDTH}
+        height={NODE_HEIGHT}
+        rx={6}
+        fill={colors.fill}
+        stroke={colors.stroke}
+      />
+      <text
+        className="mono"
+        x={node.x + 10}
+        y={node.y + NODE_HEIGHT / 2}
+        dominantBaseline="central"
+        style={s.label}
+      >
+        {truncateLabel(node.label)}
+      </text>
+    </>
+  );
+  if (node.href) {
+    return (
+      <a href={node.href} target="_blank" rel="noopener noreferrer">
+        {body}
+      </a>
+    );
+  }
+  return <g>{body}</g>;
+}
+
+export function BlastGraph({ downstream, repoFullName, indexedSha }: BlastGraphProps) {
+  const t = useTranslations("blast");
+
+  if (!hasCallers(downstream)) {
+    return <span style={s.empty}>{t("graph.empty")}</span>;
+  }
+
+  const layout = layoutGraph(downstream, callerHrefFor(repoFullName, indexedSha));
+  const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+
+  const legend = [
+    { key: "symbol", label: t("graph.legend.changed") },
+    { key: "caller", label: t("graph.legend.callers") },
+    { key: "endpoint", label: t("graph.legend.endpoints") },
+    { key: "cron", label: t("graph.legend.crons") },
+  ] as const;
+
+  return (
+    <div style={s.wrap}>
+      <svg
+        role="img"
+        aria-label={t("graph.ariaLabel")}
+        viewBox={`0 0 ${GRAPH_WIDTH} ${layout.height}`}
+        style={s.svg}
+      >
+        {layout.edges.map((edge) => {
+          const from = byId.get(edge.from);
+          const to = byId.get(edge.to);
+          if (!from || !to) return null;
+          const x1 = from.x + NODE_WIDTH;
+          const y1 = from.y + NODE_HEIGHT / 2;
+          const x2 = to.x;
+          const y2 = to.y + NODE_HEIGHT / 2;
+          const mid = (x1 + x2) / 2;
+          return (
+            <path
+              key={edge.id}
+              d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
+              style={s.edge}
+            />
+          );
+        })}
+        {layout.nodes.map((node) => (
+          <NodeShape key={node.id} node={node} />
+        ))}
+      </svg>
+      <div style={s.legend}>
+        {legend.map((item) => (
+          <span key={item.key} style={s.legendItem}>
+            <span
+              style={{
+                ...s.swatch,
+                background: NODE_COLORS[item.key].fill,
+                borderStyle: "solid",
+                borderTopWidth: 1,
+                borderRightWidth: 1,
+                borderBottomWidth: 1,
+                borderLeftWidth: 1,
+                borderTopColor: NODE_COLORS[item.key].stroke,
+                borderRightColor: NODE_COLORS[item.key].stroke,
+                borderBottomColor: NODE_COLORS[item.key].stroke,
+                borderLeftColor: NODE_COLORS[item.key].stroke,
+              }}
+            />
+            {item.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
