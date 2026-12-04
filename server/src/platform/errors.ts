@@ -19,6 +19,7 @@ export class AppError extends Error {
 export class NotFoundError extends AppError {
   constructor(message = 'Not found', details?: unknown) {
     super('not_found', message, 404, details);
+    this.name = 'NotFoundError';
   }
 }
 
