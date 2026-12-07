@@ -49,7 +49,8 @@ export function deriveReviewStatus(args: {
   const { ghStatus, lastReviewedSha, headSha, updatedAt, now } = args;
   if (ghStatus === 'merged' || ghStatus === 'closed') return ghStatus as PrStatus;
   if (!lastReviewedSha || lastReviewedSha !== headSha) return 'needs_review';
-  const staleMs = (args.staleDays ?? STALE_DAYS) * 86_400_000;
+  const staleDays = args.staleDays ?? STALE_DAYS;
+  const staleMs = staleDays * 86_400_000;
   if (updatedAt && now - updatedAt.getTime() > staleMs) return 'stale';
   return 'reviewed';
 }
