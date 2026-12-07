@@ -1,18 +1,64 @@
 {
+  "title": "Blast radius",
+  "error": "Could not load the blast radius.",
+  "retry": "Retry",
+  "toggleSymbol": "Toggle callers of {name}",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {symbol} other {symbols}}",
+    "callers": "{count, plural, one {caller} other {callers}}",
+    "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
+    "crons": "{count, plural, one {background job} other {background jobs}}"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "tree": "Tree",
+    "graph": "Graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "noCallers": "No callers",
+  "noDownstream": "{count, plural, one {# changed symbol, no downstream callers found.} other {# changed symbols, no downstream callers found.}}",
+  "noSymbols": "No changed symbols in indexed files.",
+  "via": "via {name}",
+  "cron": {
+    "label": "{name} ({frequency})",
+    "frequency": {
+      "onDemand": "on demand",
+      "everyMinute": "every minute",
+      "everyNMinutes": "{count, plural, one {every minute} other {every # minutes}}",
+      "hourly": "hourly",
+      "everyNHours": "{count, plural, one {hourly} other {every # hours}}",
+      "daily": "daily",
+      "weekly": "weekly",
+      "monthly": "monthly"
+    }
+  },
+  "reason": {
+    "flag_off": "Code indexing is turned off, so callers cannot be listed.",
+    "index_failed": "The last code index run failed, so callers cannot be listed.",
+    "index_partial": "The code index is partial, so some callers may be missing.",
+    "repo_too_large": "This repository is too large to index, so callers cannot be listed.",
+    "no_data": "This repository is not indexed yet."
+  },
+  "resync": {
+    "action": "Re-sync index",
+    "pending": "Re-syncing the index…",
+    "timeout": "The re-sync is taking too long. Try again later.",
+    "unavailable": "The job runner is not available, so the index cannot be re-synced."
+  },
+  "unindexed": "New in this PR, not indexed yet: {names}",
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": {
+      "changed": "changed symbol",
+      "callers": "callers",
+      "endpoints": "endpoints affected",
+      "crons": "background jobs"
+    }
+  },
+  "history": {
+    "title": "Prior PRs touching these files",
+    "empty": "No prior PRs touched these files.",
+    "noToken": "No GitHub token configured, so prior PRs cannot be loaded.",
+    "error": "Could not load prior PRs."
   }
 }

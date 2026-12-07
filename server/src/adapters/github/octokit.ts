@@ -11,10 +11,30 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  FileHistoryPr,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 
 const TIMEOUT = 30_000;
+
+interface HistoryPrNode {
+  number: number;
+  title: string;
+  mergedAt: string | null;
+  body: string | null;
+  author: { login: string } | null;
+}
+
+interface HistoryQueryResult {
+  repository: {
+    defaultBranchRef: {
+      target: Record<
+        string,
+        { nodes: { associatedPullRequests: { nodes: HistoryPrNode[] } | null }[] } | undefined
+      > | null;
+    } | null;
+  } | null;
+}
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -392,5 +412,59 @@ export class OctokitGitHubClient implements GitHubClient {
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
+  }
+
+  async listFileHistoryPrs(
+    repo: RepoRef,
+    paths: string[],
+    opts: { perFile: number },
+  ): Promise<FileHistoryPr[]> {
+    if (paths.length === 0) return [];
+    const declarations = paths.map((_, i) => `$p${i}: String!`).join(', ');
+    const fields = paths
+      .map(
+        (_, i) =>
+          `f${i}: history(path: $p${i}, first: $first) { nodes { associatedPullRequests(first: 1) { nodes { number title mergedAt body author { login } } } } }`,
+      )
+      .join('\n');
+    const query = `query($owner: String!, $name: String!, $first: Int!, ${declarations}) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef {
+      target {
+        ... on Commit {
+${fields}
+        }
+      }
+    }
+  }
+}`;
+    const variables: Record<string, string | number> = {
+      owner: repo.owner,
+      name: repo.name,
+      first: opts.perFile,
+    };
+    paths.forEach((path, i) => {
+      variables[`p${i}`] = path;
+    });
+    const res = await withRetry(() =>
+      withTimeout(this.octokit.graphql<HistoryQueryResult>(query, variables), TIMEOUT),
+    );
+    const target = res.repository?.defaultBranchRef?.target;
+    const rows: FileHistoryPr[] = [];
+    paths.forEach((path, i) => {
+      for (const commit of target?.[`f${i}`]?.nodes ?? []) {
+        const pr = commit.associatedPullRequests?.nodes?.[0];
+        if (!pr) continue;
+        rows.push({
+          path,
+          number: pr.number,
+          title: pr.title,
+          mergedAt: pr.mergedAt ?? null,
+          author: pr.author?.login ?? null,
+          body: pr.body ?? null,
+        });
+      }
+    });
+    return rows;
   }
 }

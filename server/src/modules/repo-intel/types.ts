@@ -50,14 +50,16 @@ export interface IndexState extends IndexResult {
 }
 
 // ---------------------------------------------------------------------------
-// Blast radius (facade method `getBlastRadius`). Adopted by blast/service.ts in
-// T2; in T1 the facade returns a degraded best-effort over container.codeIndex.
+// Blast radius (facade method `getBlastRadius`). Served from the persistent
+// index only; without a usable index it returns no data plus the reason.
 // ---------------------------------------------------------------------------
 
 export interface BlastChangedSymbol {
   file: string;
   name: string;
   kind: string;
+  line: number;
+  endLine: number;
 }
 
 export interface BlastCallerRow {
@@ -65,9 +67,12 @@ export interface BlastCallerRow {
   symbol: string;
   /** Which changed symbol this caller reaches. */
   viaSymbol: string;
+  symbolFile: string;
+  depth: 1 | 2;
+  via: string | null;
   /** 1-based line of the reference (representative; for the BlastRadius view). */
   line: number;
-  /** file_rank.rank of the caller file (0 in the degraded/ripgrep path). */
+  /** file_rank.rank of the caller file. */
   rank: number;
 }
 
@@ -79,11 +84,13 @@ export interface BlastResult {
   /**
    * Per-caller-file precomputed facts, so consumers (blast) can attribute
    * endpoints/crons to the changed symbol whose callers live in that file.
-   * Present on the persistent (non-degraded) path; absent otherwise.
+   * Present when the persistent index served data; absent otherwise.
    */
   factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
   degraded?: boolean;
   reason?: DegradedReason;
+  indexStatus: IndexStatus | 'none';
+  indexedSha: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,7 +151,11 @@ export interface RepoIntel {
   getIndexState(repoId: string): Promise<IndexState>;
 
   // --- Reads --------------------------------------------------------------
-  getBlastRadius(repoId: string, changedFiles: string[]): Promise<BlastResult>;
+  getBlastRadius(
+    repoId: string,
+    changedFiles: string[],
+    opts?: { changedLines?: Record<string, number[]> },
+  ): Promise<BlastResult>;
   getRepoMap(repoId: string, tokenBudget?: number): Promise<RepoMapResult>;
   getFileRank(repoId: string, paths: string[]): Promise<FileRankRow[]>;
   getSymbolsInFiles(repoId: string, paths: string[]): Promise<SymbolRow[]>;

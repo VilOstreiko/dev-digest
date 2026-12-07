@@ -28,3 +28,4 @@ Read the relevant spec before implementing a feature.
 - [m2-conventions.md](m2-conventions.md) — Conventions page, candidate cards with evidence, create-skill modal
 - [m3-intent-layer.md](m3-intent-layer.md) — Intent card on the PR Overview tab, derive and re-derive, out-of-scope chip on findings
 - [m3-smart-diff.md](m3-smart-diff.md) — Files changed tab grouped by role, inline findings in the diff, smart/original order
+- [m4-blast-radius.md](m4-blast-radius.md) — Blast radius card on Overview (counts, tree, graph, degraded badge and resync), Prior PRs card

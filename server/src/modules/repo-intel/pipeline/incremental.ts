@@ -20,7 +20,6 @@ import type { RepoRef } from '@devdigest/shared';
 import type { Container } from '../../../platform/container.js';
 import { withTimeout } from '../../../platform/resilience.js';
 import { parseSymbols, parseReferences, langForFile } from '../../../adapters/astgrep/index.js';
-import { extractEndpoints, extractCrons } from '../../../adapters/codeindex/extract.js';
 import {
   DEFAULT_REPO_MAP_TOKEN_BUDGET,
   INDEXER_VERSION,
@@ -29,7 +28,6 @@ import {
 } from '../constants.js';
 import type {
   IndexerEdgeRow,
-  IndexerFileFactsRow,
   IndexerReferenceRow,
   IndexerSymbolRow,
   RepoIntelRepository,
@@ -37,6 +35,7 @@ import type {
 import type { IndexResult, IndexStatus } from '../types.js';
 import { runFullIndex, type IndexPayload } from './full.js';
 import { walkClone } from './walk.js';
+import { collectFileFacts } from './facts.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 
@@ -138,7 +137,6 @@ export async function runIncremental(
   // (5) Slice path: delete then reparse the changed files.
   const symbolsBuf: IndexerSymbolRow[] = [];
   const refsBuf: IndexerReferenceRow[] = [];
-  const factsBuf: IndexerFileFactsRow[] = [];
   let filesIndexed = 0;
   let filesSkipped = 0;
   const parseDegraded: Array<{ file: string; reason: string }> = [];
@@ -190,11 +188,6 @@ export async function runIncremental(
           contentHash,
         });
       }
-      const endpoints = extractEndpoints(source);
-      const crons = extractCrons(source);
-      if (endpoints.length > 0 || crons.length > 0) {
-        factsBuf.push({ filePath: relPath, endpoints, crons });
-      }
       filesIndexed += 1;
     } catch (err) {
       filesSkipped += 1;
@@ -205,17 +198,17 @@ export async function runIncremental(
   await repository.deleteForFiles(repoId, changed);
   await repository.insertSymbols(symbolsBuf);
   await repository.insertReferences(refsBuf);
-  await repository.patchFileFacts(repoId, changed, factsBuf);
 
   // --- T3: rebuild graph + rank, re-resolve, invalidate the repo-map -----
-  // The symbol reparse above is sliced, but the graph + rank are global, so we
-  // rebuild them over the full file set (cheap vs. the avoided whole-tree AST
-  // parse). A future optimization could patch only the changed files' edges;
+  // The symbol reparse above is sliced, but graph, rank and facts are global,
+  // so we rebuild them over the full file set (cheap vs. the avoided
+  // whole-tree AST parse). A future optimization could patch only the changed files' edges;
   // v1 favours simple correctness.
   let graphFailed: string | undefined;
   let edgeRows: IndexerEdgeRow[] = [];
   try {
     const allFiles = (await walkClone(repo.clonePath)).files;
+    await repository.replaceFileFacts(repoId, await collectFileFacts(repo.clonePath, allFiles));
     const edges = await container.depgraph.buildEdges(repo.clonePath, allFiles);
     edgeRows = edges.map((e) => ({ fromFile: e.from, toFile: e.to }));
     await repository.replaceEdges(repoId, edgeRows);

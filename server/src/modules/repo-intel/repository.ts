@@ -125,6 +125,7 @@ export interface FullSymbolRow {
 /** A resolved cross-file caller (reference whose decl_file is a changed file). */
 export interface ResolvedCallerRow {
   fromPath: string;
+  declFile: string | null;
   toSymbol: string;
   line: number;
   rank: number;
@@ -229,7 +230,9 @@ export class RepoIntelRepository {
         degraded: isDegraded ? true : undefined,
         degradedReason: isDegraded
           ? ((stats.degradedReason as DegradedReason | undefined) ?? 'index_failed')
-          : undefined,
+          : row.status === 'partial' && typeof stats.degradedReason === 'string'
+            ? (stats.degradedReason as DegradedReason)
+            : undefined,
       };
     } catch {
       // Table missing / schema drift / connection blip — degrade silently. The
@@ -509,6 +512,7 @@ export class RepoIntelRepository {
     return this.db
       .select({
         fromPath: t.references.fromPath,
+        declFile: t.references.declFile,
         toSymbol: t.references.toSymbol,
         line: t.references.line,
         rank: t.fileRank.rank,
@@ -587,32 +591,5 @@ export class RepoIntelRepository {
   /** Drop the whole repo-map cache for a repo (SHA moved / repo reindex). */
   async deleteRepoMapCache(repoId: string): Promise<void> {
     await this.db.delete(t.repoMapCache).where(eq(t.repoMapCache.repoId, repoId));
-  }
-
-  /**
-   * Patch facts for a slice of files (incremental): drop the changed files'
-   * rows, then insert the non-empty ones. Unchanged files keep their facts.
-   */
-  async patchFileFacts(
-    repoId: string,
-    files: string[],
-    rows: IndexerFileFactsRow[],
-  ): Promise<void> {
-    if (files.length > 0) {
-      await this.db
-        .delete(t.fileFacts)
-        .where(and(eq(t.fileFacts.repoId, repoId), inArray(t.fileFacts.filePath, files)));
-    }
-    const nonEmpty = rows.filter((r) => r.endpoints.length > 0 || r.crons.length > 0);
-    if (nonEmpty.length === 0) return;
-    const values = nonEmpty.map((r) => ({
-      repoId,
-      filePath: r.filePath,
-      endpoints: r.endpoints,
-      crons: r.crons,
-    }));
-    for (let i = 0; i < values.length; i += INSERT_CHUNK_SIZE) {
-      await this.db.insert(t.fileFacts).values(values.slice(i, i + INSERT_CHUNK_SIZE));
-    }
   }
 }

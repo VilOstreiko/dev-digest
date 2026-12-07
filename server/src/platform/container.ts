@@ -41,6 +41,10 @@ import { loadDiff } from '../modules/reviews/diff-loader.js';
 import { createIntentService } from '../modules/intent/wiring.js';
 import { SmartDiffRepository } from '../modules/smart-diff/repository.js';
 import { SmartDiffService } from '../modules/smart-diff/service.js';
+import { BlastRepository } from '../modules/blast/repository.js';
+import { BlastService } from '../modules/blast/service.js';
+import { GitHubFileHistory } from '../adapters/github/file-history.js';
+import { extractSymbols } from '../adapters/codeindex/extract.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -91,6 +95,7 @@ export class Container {
   private _conventionsService?: ConventionsService;
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
+  private _blastService?: BlastService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -160,6 +165,19 @@ export class Container {
 
   get smartDiffService(): SmartDiffService {
     return (this._smartDiffService ??= new SmartDiffService(new SmartDiffRepository(this.db)));
+  }
+
+  get blastService(): BlastService {
+    return (this._blastService ??= new BlastService(
+      new BlastRepository(this.db),
+      {
+        blast: (repoId, files, opts) => this.repoIntel.getBlastRadius(repoId, files, opts),
+        fileRank: (repoId, paths) => this.repoIntel.getFileRank(repoId, paths),
+        indexedSymbols: (repoId, paths) => this.repoIntel.getSymbolsInFiles(repoId, paths),
+      },
+      new GitHubFileHistory(() => this.github()),
+      extractSymbols,
+    ));
   }
 
   get codeIndex(): CodeIndex {
