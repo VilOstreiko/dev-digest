@@ -69,8 +69,8 @@ prior merged PRs that touched the same files.
 - **Degraded index** is a normal result: `degraded: true`, `reason`, `reason_text` (the UI
   wording), and a hint. For every reason except `flag_off` the hint says to press
   "Re-sync index" in the PR page's Blast radius block, then call again, and not to retry
-  before that. An unknown `reason` or `index_status` value gives a generic text and does not
-  fail the call (lenient parsing).
+  before that. An unknown `reason` gives a generic text; an unknown `index_status` is shown
+  as is; neither fails the call (lenient parsing).
 - **Prior PRs** degrade softly: `no_token`, `github_error` or a failed history call sets
   `prior_prs_status` and leaves `prior_prs` empty; the blast map is still returned.
 - **Errors (`isError`).** Repo not added, PR not found, API unreachable, a blast-radius

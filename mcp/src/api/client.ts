@@ -2,7 +2,9 @@ import type { z } from 'zod';
 import type { Config } from '../config.js';
 import {
   AgentList,
+  BlastRadiusDto,
   ConventionsList,
+  PrHistoryDto,
   PullList,
   RepoList,
   ReviewList,
@@ -210,5 +212,17 @@ export class DevDigestApi {
       ['repos', uuidSegment(repoId, 'repo id'), 'conventions'],
       ConventionsList,
     );
+  }
+
+  async getBlastRadius(prId: string): Promise<BlastRadiusDto> {
+    return this.request(
+      'GET',
+      ['pulls', uuidSegment(prId, 'PR id'), 'blast-radius'],
+      BlastRadiusDto,
+    );
+  }
+
+  async getPrHistory(prId: string): Promise<PrHistoryDto> {
+    return this.request('GET', ['pulls', uuidSegment(prId, 'PR id'), 'history'], PrHistoryDto);
   }
 }

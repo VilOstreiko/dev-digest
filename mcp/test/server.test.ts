@@ -31,7 +31,7 @@ describe('devdigest MCP server (in-process)', () => {
       'Run a reviewer agent on a pull request',
       'Get review findings',
       'Get repository conventions',
-      'Get PR blast radius (not implemented)',
+      'Get PR blast radius',
     ]);
     for (const t of tools) {
       expect(t.annotations).toEqual(t.name === 'devdigest_run_agent_on_pr' ? RUN : READ);
@@ -83,11 +83,11 @@ describe('devdigest MCP server (in-process)', () => {
     expect(res.text).toBe('Unexpected error in devdigest-mcp; details are in its stderr log.');
   });
 
-  it('returns not_implemented for blast radius as a normal result', async () => {
+  it('serves the blast radius as a normal result', async () => {
     c = await connect();
-    const res = await call(c, 'devdigest_get_blast_radius', { repo: 'acme/api', pr: 5 });
+    const res = await call(c, 'devdigest_get_blast_radius', { repo: 'acme/api', pr: 123 });
     expect(res.isError).toBeFalsy();
-    expect(res.structured).toEqual({ status: 'not_implemented', repo: 'acme/api', pr: 5, message: 'Blast radius is not implemented yet.' });
+    expect(res.structured).toMatchObject({ degraded: false, stats: { symbols: 2, callers: 2 } });
   });
 
   it('never writes to stdout while serving tool calls', async () => {

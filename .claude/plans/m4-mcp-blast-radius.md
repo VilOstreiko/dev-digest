@@ -12,7 +12,7 @@ Replace the stub `devdigest_get_blast_radius` with a read tool. It calls `GET /p
 4. Concise lists every caller site of each shown symbol, as the card does; `limit` defaults to 20 symbols.
 5. Background-job labels match the UI exactly: `job:<kind>` → `<kind> (on demand)`; cron expression → `<expr> (<frequency>)` with the client's frequency words; the `job:` prefix is never shown.
 6. The spec lives in the existing `mcp/specs/m4-devdigest-mcp.md` (section "Blast radius tool"), not in a new file.
-7. Lenient parsing: `reason` and `index_status` are parsed as strings, an unknown value maps to a generic text instead of a contract error.
+7. Lenient parsing: `reason` and `index_status` are parsed as strings, an unknown `reason` maps to a generic text and an unknown `index_status` is shown as is, instead of a contract error.
 
 ## Scope
 - In: `mcp/src` (API client, local schemas, new domain module, tool, server wiring, instructions); `mcp/test`; `mcp/README.md`, `mcp/CLAUDE.md`, `mcp/scripts/smoke.ts`.
