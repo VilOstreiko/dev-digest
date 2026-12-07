@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { PrHistoryResponse } from "@devdigest/shared";
-import messages from "../../../../../../../../../../messages/en/blast.json";
+import messages from "../../../../../../../../../../../../messages/en/blast.json";
 import { PriorPrsCard } from "./PriorPrsCard";
 
 const refetch = vi.fn();

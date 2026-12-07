@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, MonoLink } from "@devdigest/ui";
 import type { DownstreamImpact } from "@devdigest/shared";
-import { cronLabel } from "../../helpers";
+import { useCronLabel } from "../../useCronLabel";
 import { DEPTH_INDENT_PX } from "./constants";
 import { callerHref, callerKey, callerLabel, symbolKey } from "./helpers";
 import { s } from "./styles";
@@ -17,6 +17,7 @@ interface BlastTreeProps {
 
 export function BlastTree({ downstream, repoFullName, indexedSha }: BlastTreeProps) {
   const t = useTranslations("blast");
+  const cronLabel = useCronLabel();
   const [collapsed, setCollapsed] = React.useState<ReadonlySet<string>>(new Set());
 
   const toggle = (key: string) =>
@@ -97,7 +98,7 @@ export function BlastTree({ downstream, repoFullName, indexedSha }: BlastTreePro
                     {item.crons_affected.map((cron) => (
                       <span key={cron} style={s.cronChip}>
                         <Icon.Clock size={13} />
-                        {cronLabel(cron, (name) => t("job", { name }))}
+                        {cronLabel(cron)}
                       </span>
                     ))}
                   </div>

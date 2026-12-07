@@ -18,6 +18,12 @@ const state: {
 vi.mock("@/lib/hooks/blast", async (orig) => ({
   ...(await orig<typeof import("@/lib/hooks/blast")>()),
   useBlastRadius: () => ({ ...state.query, refetch }),
+  usePrHistory: () => ({
+    data: { history: [], reason: null },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/lib/hooks/repo-intel", () => ({
@@ -99,11 +105,21 @@ describe("BlastRadiusCard", () => {
     expect(stat("2 endpoints")).toBeInTheDocument();
     expect(stat("1 background job")).toBeInTheDocument();
     expect(screen.getByText("New in this PR, not indexed yet: fresh")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "tree" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Tree" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("img", { name: "Blast radius graph" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "graph" }));
-    expect(screen.getByRole("button", { name: "graph" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Graph" }));
+    expect(screen.getByRole("button", { name: "Graph" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("img", { name: "Blast radius graph" })).toBeInTheDocument();
+  });
+
+  it("keeps the title and the prior PRs accordion inside the card", () => {
+    state.query.data = radius();
+    renderCard();
+    const card = screen.getByText("Blast radius").closest("section");
+    const priorPrs = screen.getByRole("button", { name: /Prior PRs touching these files/ });
+    expect(card).toContainElement(screen.getByRole("button", { name: "Tree" }));
+    expect(card).toContainElement(priorPrs);
+    expect(priorPrs).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows a skeleton while loading and a retry on error", () => {

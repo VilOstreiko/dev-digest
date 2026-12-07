@@ -22,11 +22,14 @@ Server side: [server/specs/m4-blast-radius.md](../../server/specs/m4-blast-radiu
     `MutationCache` toast (no own `onError` notify).
 - **Layout.** `OverviewTab` takes `prId`, `repoId` and `repoFullName` from `page.tsx`.
   INTENT and BLAST RADIUS sit in a grid `repeat(auto-fit, minmax(480px, 1fr))` (two
-  columns on a wide screen, one on a narrow one); the PRIOR PRS card spans the full width
-  below; the description stays last.
+  columns on a wide screen, one on a narrow one); the PRIOR PRS accordion is the last
+  block inside the BLAST RADIUS card, below a divider; the description stays last. The
+  Overview container is up to 1440px wide (other tabs keep 1080px), and INTENT, BLAST
+  RADIUS and DESCRIPTION each show their title inside their own card.
 - **BlastRadiusCard** (route-private folder under `OverviewTab/_components/`):
-  - header: icon, title, and a Tree | Graph segmented toggle (tree by default; the choice
-    is local state);
+  - one card that holds everything: header (icon and title) inside the card, then the
+    stats row with a Tree | Graph segmented toggle on its right (tree by default; the
+    choice is local state);
   - stats row: symbols, callers, endpoints, crons, computed from the response
     (distinct values over all symbols), each with its icon (`Code`, `CornerDownRight`,
     `Globe`, `Clock`) and an ICU-plural label;
@@ -52,13 +55,20 @@ Server side: [server/specs/m4-blast-radius.md](../../server/specs/m4-blast-radiu
     (`rel="noopener noreferrer"`). Depth-2 callers are indented and show "via {name}".
   - Then endpoint chips (blue, globe icon) and cron chips (amber, clock icon), endpoints
     and crons in separate groups. A symbol without callers shows "no callers".
+  - A cron chip (and graph node) names a background job (`job:<kind>`) by its kind with
+    "(on demand)", and a simple cron expression with its frequency ("0 * * * *
+    (hourly)", daily, weekly, monthly, every N minutes or hours); any other expression
+    is shown as it is.
 - **Graph view.** A hand-rolled SVG, left to right: changed symbols → caller function
   names → endpoints (crons as a separate node style). Caller nodes are `<a href>` to the
   same GitHub line; colours come from CSS variables; a legend "changed symbol · callers
   · endpoints affected"; `role="img"` with an `aria-label`; the empty text when there are
-  no callers. Layout math lives in `helpers.ts` as pure functions.
-- **PriorPrsCard** (route-private folder): header "Prior PRs touching these files" with
-  the count, collapsed by default, a button with `aria-expanded`. Each row: `#number`
+  no callers. A label longer than its node is shortened with "…" and clipped to the node;
+  only such a node shows its full label in a tooltip on hover or keyboard focus. Layout math lives in `helpers.ts` as pure functions.
+- **PriorPrsCard** (route-private folder under `BlastRadiusCard/_components/`, rendered
+  inside the BLAST RADIUS card in every state): header with a history icon, "Prior PRs
+  touching these files" and the count, a chevron on the right, collapsed by default, a
+  button with `aria-expanded`. Each row: `#number`
   and title as a link to `githubPrUrl(repoFullName, number)`, an `Avatar` with the
   author's initials, `author · relative merged date` (`useNow`), and `notes` when not
   empty. Empty state when the list is empty; a hint when `reason` is `no_token` or

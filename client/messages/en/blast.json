@@ -10,15 +10,27 @@
     "crons": "{count, plural, one {background job} other {background jobs}}"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "tree": "Tree",
+    "graph": "Graph"
   },
   "callerCount": "{count, plural, one {# caller} other {# callers}}",
   "noCallers": "No callers",
   "noDownstream": "{count, plural, one {# changed symbol, no downstream callers found.} other {# changed symbols, no downstream callers found.}}",
   "noSymbols": "No changed symbols in indexed files.",
   "via": "via {name}",
-  "job": "Job: {name}",
+  "cron": {
+    "label": "{name} ({frequency})",
+    "frequency": {
+      "onDemand": "on demand",
+      "everyMinute": "every minute",
+      "everyNMinutes": "{count, plural, one {every minute} other {every # minutes}}",
+      "hourly": "hourly",
+      "everyNHours": "{count, plural, one {hourly} other {every # hours}}",
+      "daily": "daily",
+      "weekly": "weekly",
+      "monthly": "monthly"
+    }
+  },
   "reason": {
     "flag_off": "Code indexing is turned off, so callers cannot be listed.",
     "index_failed": "The last code index run failed, so callers cannot be listed.",

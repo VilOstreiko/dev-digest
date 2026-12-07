@@ -12,6 +12,8 @@ export const s = {
     borderRadius: 8,
     background: "var(--bg-elevated)",
     padding: 18,
+  } satisfies CSSProperties,
+  descriptionText: {
     fontSize: 14,
     color: "var(--text-secondary)",
     whiteSpace: "pre-wrap",

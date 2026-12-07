@@ -2,10 +2,11 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Icon, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Badge, Button, Icon, Skeleton } from "@devdigest/ui";
 import { useBlastRadius } from "@/lib/hooks/blast";
 import { BlastGraph } from "./_components/BlastGraph";
 import { BlastTree } from "./_components/BlastTree";
+import { PriorPrsCard } from "./_components/PriorPrsCard";
 import { SKELETON_HEIGHT, VIEWS, type BlastView } from "./constants";
 import { blastStats, canResync, hasAnyCallers } from "./helpers";
 import { s } from "./styles";
@@ -26,30 +27,28 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
 
   if (!prId) return null;
 
-  const title = t("title");
+  const shell = (content: React.ReactNode) => (
+    <section style={s.card}>
+      <div style={s.header}>
+        <Icon.Workflow size={14} aria-hidden />
+        <span style={s.title}>{t("title")}</span>
+      </div>
+      {content}
+      <div style={s.divider} />
+      <PriorPrsCard prId={prId} repoFullName={repoFullName} />
+    </section>
+  );
 
-  if (isLoading) {
-    return (
-      <section>
-        <SectionLabel icon="Target">{title}</SectionLabel>
-        <Skeleton height={SKELETON_HEIGHT} />
-      </section>
-    );
-  }
+  if (isLoading) return shell(<Skeleton height={SKELETON_HEIGHT} />);
 
   if (isError || !data) {
-    return (
-      <section>
-        <SectionLabel icon="Target">{title}</SectionLabel>
-        <div style={s.card}>
-          <div style={s.stateBody}>
-            <span style={s.stateText}>{t("error")}</span>
-            <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
-              {t("retry")}
-            </Button>
-          </div>
-        </div>
-      </section>
+    return shell(
+      <div style={s.stateBody}>
+        <span style={s.stateText}>{t("error")}</span>
+        <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
+          {t("retry")}
+        </Button>
+      </div>,
     );
   }
 
@@ -93,8 +92,9 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
       {VIEWS.map((v) => (
         <Button
           key={v}
-          kind={view === v ? "primary" : "secondary"}
+          kind="tertiary"
           size="sm"
+          active={view === v}
           aria-pressed={view === v}
           onClick={() => setView(v)}
         >
@@ -104,61 +104,57 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
     </div>
   );
 
-  return (
-    <section>
-      <SectionLabel icon="Target" right={toggles}>
-        {title}
-      </SectionLabel>
-      <div style={s.card}>
-        <div style={s.stack}>
-          {badge}
-          {resyncNote}
-          {showBody && (
-            <>
-              <div style={s.stats}>
-                <span style={s.stat}>
-                  <Icon.Code size={14} aria-hidden />
-                  <span style={s.statValue}>{stats.symbols}</span> {t("stat.symbols", { count: stats.symbols })}
-                </span>
-                <span style={s.stat}>
-                  <Icon.CornerDownRight size={14} aria-hidden />
-                  <span style={s.statValue}>{stats.callers}</span> {t("stat.callers", { count: stats.callers })}
-                </span>
-                <span style={s.stat}>
-                  <Icon.Globe size={14} aria-hidden />
-                  <span style={s.statValue}>{stats.endpoints}</span> {t("stat.endpoints", { count: stats.endpoints })}
-                </span>
-                <span style={s.stat}>
-                  <Icon.Clock size={14} aria-hidden />
-                  <span style={s.statValue}>{stats.crons}</span> {t("stat.crons", { count: stats.crons })}
-                </span>
-              </div>
-              {data.changed_symbols.length === 0 ? (
-                <div style={s.note}>{t("noSymbols")}</div>
-              ) : !hasAnyCallers(data.downstream) ? (
-                <div style={s.note}>{t("noDownstream", { count: stats.symbols })}</div>
-              ) : view === "tree" ? (
-                <BlastTree
-                  downstream={data.downstream}
-                  repoFullName={repoFullName}
-                  indexedSha={data.indexed_sha}
-                />
-              ) : (
-                <BlastGraph
-                  downstream={data.downstream}
-                  repoFullName={repoFullName}
-                  indexedSha={data.indexed_sha}
-                />
-              )}
-            </>
-          )}
-          {data.unindexed_symbols.length > 0 && (
-            <div style={s.note}>
-              {t("unindexed", { names: data.unindexed_symbols.map((u) => u.name).join(", ") })}
+  return shell(
+    <div style={s.stack}>
+      {badge}
+      {resyncNote}
+      {showBody && (
+        <>
+          <div style={s.statsRow}>
+            <div style={s.stats}>
+              <span style={s.stat}>
+                <Icon.Code size={14} aria-hidden />
+                <span style={s.statValue}>{stats.symbols}</span> {t("stat.symbols", { count: stats.symbols })}
+              </span>
+              <span style={s.stat}>
+                <Icon.CornerDownRight size={14} aria-hidden />
+                <span style={s.statValue}>{stats.callers}</span> {t("stat.callers", { count: stats.callers })}
+              </span>
+              <span style={s.stat}>
+                <Icon.Globe size={14} aria-hidden />
+                <span style={s.statValue}>{stats.endpoints}</span> {t("stat.endpoints", { count: stats.endpoints })}
+              </span>
+              <span style={s.stat}>
+                <Icon.Clock size={14} aria-hidden />
+                <span style={s.statValue}>{stats.crons}</span> {t("stat.crons", { count: stats.crons })}
+              </span>
             </div>
+            {toggles}
+          </div>
+          {data.changed_symbols.length === 0 ? (
+            <div style={s.note}>{t("noSymbols")}</div>
+          ) : !hasAnyCallers(data.downstream) ? (
+            <div style={s.note}>{t("noDownstream", { count: stats.symbols })}</div>
+          ) : view === "tree" ? (
+            <BlastTree
+              downstream={data.downstream}
+              repoFullName={repoFullName}
+              indexedSha={data.indexed_sha}
+            />
+          ) : (
+            <BlastGraph
+              downstream={data.downstream}
+              repoFullName={repoFullName}
+              indexedSha={data.indexed_sha}
+            />
           )}
+        </>
+      )}
+      {data.unindexed_symbols.length > 0 && (
+        <div style={s.note}>
+          {t("unindexed", { names: data.unindexed_symbols.map((u) => u.name).join(", ") })}
         </div>
-      </div>
-    </section>
+      )}
+    </div>,
   );
 }

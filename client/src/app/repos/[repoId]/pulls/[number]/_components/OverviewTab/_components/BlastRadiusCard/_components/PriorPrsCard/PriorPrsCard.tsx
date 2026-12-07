@@ -26,7 +26,6 @@ export function PriorPrsCard({
 
   const history = data?.history ?? [];
   const hint = data ? hintKey(data.reason) : null;
-  const Chevron = open ? Icon.ChevronDown : Icon.ChevronRight;
 
   return (
     <section style={s.card}>
@@ -36,9 +35,10 @@ export function PriorPrsCard({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <Chevron size={14} aria-hidden />
-        <span style={s.toggleTitle}>{t("history.title")}</span>
+        <Icon.History size={14} aria-hidden style={s.historyIcon} />
+        <span>{t("history.title")}</span>
         {data && <Badge>{history.length}</Badge>}
+        <Icon.ChevronDown size={14} aria-hidden style={open ? s.chevronOpen : s.chevron} />
       </button>
       {open && (
         <div style={s.body}>
@@ -67,11 +67,11 @@ export function PriorPrsCard({
                         rel="noopener noreferrer"
                         style={s.link}
                       >
-                        #{item.pr_number} {item.title}
+                        <span style={s.number}>#{item.pr_number}</span> {item.title}
                       </a>
                     ) : (
                       <span>
-                        #{item.pr_number} {item.title}
+                        <span style={s.number}>#{item.pr_number}</span> {item.title}
                       </span>
                     )}
                   </div>

@@ -61,18 +61,20 @@ describe("BlastTree", () => {
     expect(screen.getByText("src/api/public/index.ts:23")).toBeInTheDocument();
   });
 
-  it("labels background job kinds and keeps cron expressions as they are", () => {
+  it("names background jobs without a prefix and adds each cron's frequency", () => {
     render(
       <NextIntlClientProvider locale="en" messages={{ blast: messages }}>
         <BlastTree
-          downstream={[{ ...downstream[0]!, crons_affected: ["job:repo-intel-index", "0 3 * * *"] }]}
+          downstream={[{ ...downstream[0]!, crons_affected: ["job:repo-intel-index", "0 3 * * *", "15 2 1-7 * MON"] }]}
           repoFullName="acme/app"
           indexedSha="abc123"
         />
       </NextIntlClientProvider>,
     );
-    expect(screen.getByText("Job: repo-intel-index")).toBeInTheDocument();
-    expect(screen.getByText("0 3 * * *")).toBeInTheDocument();
+    expect(screen.getByText("repo-intel-index (on demand)")).toBeInTheDocument();
+    expect(screen.getByText("0 3 * * * (daily)")).toBeInTheDocument();
+    expect(screen.getByText("15 2 1-7 * MON")).toBeInTheDocument();
+    expect(screen.queryByText(/Job:/)).not.toBeInTheDocument();
     expect(screen.queryByText("job:repo-intel-index")).not.toBeInTheDocument();
   });
 

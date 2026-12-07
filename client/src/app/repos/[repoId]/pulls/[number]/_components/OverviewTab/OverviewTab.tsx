@@ -4,7 +4,6 @@ import React from "react";
 import { SectionLabel } from "@devdigest/ui";
 import { IntentCard } from "./_components/IntentCard";
 import { BlastRadiusCard } from "./_components/BlastRadiusCard";
-import { PriorPrsCard } from "./_components/PriorPrsCard";
 import { s } from "./styles";
 
 interface OverviewTabProps {
@@ -21,11 +20,10 @@ export function OverviewTab({ prBody, prId, repoId, repoFullName }: OverviewTabP
         <IntentCard prId={prId} />
         <BlastRadiusCard prId={prId} repoId={repoId} repoFullName={repoFullName} />
       </div>
-      <PriorPrsCard prId={prId} repoFullName={repoFullName} />
       {prBody && (
-        <section>
+        <section style={s.descriptionBox}>
           <SectionLabel icon="MessageSquare">Description</SectionLabel>
-          <div style={s.descriptionBox}>{prBody}</div>
+          <div style={s.descriptionText}>{prBody}</div>
         </section>
       )}
     </>

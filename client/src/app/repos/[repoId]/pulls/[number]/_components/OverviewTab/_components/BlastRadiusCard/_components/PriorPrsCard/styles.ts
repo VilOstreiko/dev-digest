@@ -11,7 +11,7 @@ const card: CSSProperties = {
   borderBottomColor: "var(--border)",
   borderLeftColor: "var(--border)",
   borderRadius: 8,
-  background: "var(--bg-elevated)",
+  background: "var(--bg-surface)",
   overflow: "hidden",
 };
 
@@ -31,7 +31,14 @@ export const s = {
     fontWeight: 600,
     color: "var(--text-primary)",
   } satisfies CSSProperties,
-  toggleTitle: { flex: 1 } satisfies CSSProperties,
+  historyIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
+  chevron: { marginLeft: "auto", color: "var(--text-muted)" } satisfies CSSProperties,
+  chevronOpen: {
+    marginLeft: "auto",
+    color: "var(--text-muted)",
+    transform: "rotate(180deg)",
+  } satisfies CSSProperties,
+  number: { color: "var(--accent)", fontFamily: "var(--font-mono)" } satisfies CSSProperties,
   body: {
     padding: "0 18px 14px",
     borderTopWidth: 1,

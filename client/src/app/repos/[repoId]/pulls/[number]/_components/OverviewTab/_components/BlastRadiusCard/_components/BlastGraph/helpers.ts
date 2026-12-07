@@ -2,8 +2,10 @@ import type { DownstreamImpact } from "@devdigest/shared";
 import { githubBlobUrl } from "@/lib/github-urls";
 import {
   COLUMN_X,
+  GRAPH_WIDTH,
   LABEL_MAX_CHARS,
   NODE_HEIGHT,
+  NODE_WIDTH,
   PADDING,
   ROW_GAP,
 } from "./constants";
@@ -34,6 +36,22 @@ export interface GraphLayout {
 }
 
 export type CallerHref = (caller: Caller) => string | null;
+
+export function isTruncated(label: string): boolean {
+  return label.length > LABEL_MAX_CHARS;
+}
+
+export interface TooltipAnchor {
+  left: string;
+  top: string;
+}
+
+export function tooltipAnchor(node: GraphNode, graphHeight: number): TooltipAnchor {
+  return {
+    left: `${((node.x + NODE_WIDTH / 2) / GRAPH_WIDTH) * 100}%`,
+    top: `${(node.y / graphHeight) * 100}%`,
+  };
+}
 
 export function truncateLabel(label: string): string {
   if (label.length <= LABEL_MAX_CHARS) return label;

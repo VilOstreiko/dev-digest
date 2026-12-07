@@ -3,12 +3,14 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { DownstreamImpact } from "@devdigest/shared";
-import { cronLabel } from "../../helpers";
-import { GRAPH_WIDTH, NODE_HEIGHT, NODE_WIDTH } from "./constants";
+import { useCronLabel } from "../../useCronLabel";
+import { GRAPH_WIDTH, LABEL_PADDING_X, NODE_HEIGHT, NODE_WIDTH } from "./constants";
 import {
   callerHrefFor,
   hasCallers,
+  isTruncated,
   layoutGraph,
+  tooltipAnchor,
   truncateLabel,
   type GraphNode,
 } from "./helpers";
@@ -20,11 +22,38 @@ interface BlastGraphProps {
   indexedSha: string | null;
 }
 
-function NodeShape({ node, label }: { node: GraphNode; label: string }) {
+interface HoveredNode {
+  node: GraphNode;
+  label: string;
+}
+
+interface NodeShapeProps {
+  node: GraphNode;
+  label: string;
+  onHover: (hovered: HoveredNode | null) => void;
+}
+
+function NodeShape({ node, label, onHover }: NodeShapeProps) {
   const colors = NODE_COLORS[node.kind];
+  const clipId = `blast-node-${React.useId().replace(/[^\w-]/g, "")}`;
+  const hoverProps = isTruncated(label)
+    ? {
+        onMouseEnter: () => onHover({ node, label }),
+        onMouseLeave: () => onHover(null),
+        onFocus: () => onHover({ node, label }),
+        onBlur: () => onHover(null),
+      }
+    : {};
   const body = (
     <>
-      <title>{label}</title>
+      <clipPath id={clipId}>
+        <rect
+          x={node.x + LABEL_PADDING_X}
+          y={node.y}
+          width={NODE_WIDTH - LABEL_PADDING_X * 2}
+          height={NODE_HEIGHT}
+        />
+      </clipPath>
       <rect
         x={node.x}
         y={node.y}
@@ -36,9 +65,10 @@ function NodeShape({ node, label }: { node: GraphNode; label: string }) {
       />
       <text
         className="mono"
-        x={node.x + 10}
+        x={node.x + LABEL_PADDING_X}
         y={node.y + NODE_HEIGHT / 2}
         dominantBaseline="central"
+        clipPath={`url(#${clipId})`}
         style={s.label}
       >
         {truncateLabel(label)}
@@ -47,16 +77,18 @@ function NodeShape({ node, label }: { node: GraphNode; label: string }) {
   );
   if (node.href) {
     return (
-      <a href={node.href} target="_blank" rel="noopener noreferrer">
+      <a href={node.href} target="_blank" rel="noopener noreferrer" aria-label={label} {...hoverProps}>
         {body}
       </a>
     );
   }
-  return <g>{body}</g>;
+  return <g {...hoverProps}>{body}</g>;
 }
 
 export function BlastGraph({ downstream, repoFullName, indexedSha }: BlastGraphProps) {
   const t = useTranslations("blast");
+  const cronLabel = useCronLabel();
+  const [hovered, setHovered] = React.useState<HoveredNode | null>(null);
 
   if (!hasCallers(downstream)) {
     return <span style={s.empty}>{t("graph.empty")}</span>;
@@ -74,37 +106,49 @@ export function BlastGraph({ downstream, repoFullName, indexedSha }: BlastGraphP
 
   return (
     <div style={s.wrap}>
-      <svg
-        role="img"
-        aria-label={t("graph.ariaLabel")}
-        viewBox={`0 0 ${GRAPH_WIDTH} ${layout.height}`}
-        style={s.svg}
-      >
-        {layout.edges.map((edge) => {
-          const from = byId.get(edge.from);
-          const to = byId.get(edge.to);
-          if (!from || !to) return null;
-          const x1 = from.x + NODE_WIDTH;
-          const y1 = from.y + NODE_HEIGHT / 2;
-          const x2 = to.x;
-          const y2 = to.y + NODE_HEIGHT / 2;
-          const mid = (x1 + x2) / 2;
-          return (
-            <path
-              key={edge.id}
-              d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
-              style={s.edge}
+      <div style={s.canvas}>
+        <svg
+          role="img"
+          aria-label={t("graph.ariaLabel")}
+          viewBox={`0 0 ${GRAPH_WIDTH} ${layout.height}`}
+          style={s.svg}
+        >
+          {layout.edges.map((edge) => {
+            const from = byId.get(edge.from);
+            const to = byId.get(edge.to);
+            if (!from || !to) return null;
+            const x1 = from.x + NODE_WIDTH;
+            const y1 = from.y + NODE_HEIGHT / 2;
+            const x2 = to.x;
+            const y2 = to.y + NODE_HEIGHT / 2;
+            const mid = (x1 + x2) / 2;
+            return (
+              <path
+                key={edge.id}
+                d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
+                style={s.edge}
+              />
+            );
+          })}
+          {layout.nodes.map((node) => (
+            <NodeShape
+              key={node.id}
+              node={node}
+              label={node.kind === "cron" ? cronLabel(node.label) : node.label}
+              onHover={setHovered}
             />
-          );
-        })}
-        {layout.nodes.map((node) => (
-          <NodeShape
-            key={node.id}
-            node={node}
-            label={node.kind === "cron" ? cronLabel(node.label, (name) => t("job", { name })) : node.label}
-          />
-        ))}
-      </svg>
+          ))}
+        </svg>
+        {hovered && (
+          <div
+            role="tooltip"
+            className="mono"
+            style={{ ...s.tooltip, ...tooltipAnchor(hovered.node, layout.height) }}
+          >
+            {hovered.label}
+          </div>
+        )}
+      </div>
       <div style={s.legend}>
         {legend.map((item) => (
           <span key={item.key} style={s.legendItem}>

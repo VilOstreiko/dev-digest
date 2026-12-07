@@ -13,3 +13,13 @@ export type BlastReasonKey = NonNullable<BlastRadiusResponse["reason"]>;
 export const NO_RESYNC_REASON: BlastReasonKey = "flag_off";
 
 export const JOB_CRON_PREFIX = "job:";
+
+export type CronFrequencyKey =
+  | "onDemand"
+  | "everyMinute"
+  | "everyNMinutes"
+  | "hourly"
+  | "everyNHours"
+  | "daily"
+  | "weekly"
+  | "monthly";
