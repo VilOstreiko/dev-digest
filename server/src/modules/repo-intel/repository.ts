@@ -592,31 +592,4 @@ export class RepoIntelRepository {
   async deleteRepoMapCache(repoId: string): Promise<void> {
     await this.db.delete(t.repoMapCache).where(eq(t.repoMapCache.repoId, repoId));
   }
-
-  /**
-   * Patch facts for a slice of files (incremental): drop the changed files'
-   * rows, then insert the non-empty ones. Unchanged files keep their facts.
-   */
-  async patchFileFacts(
-    repoId: string,
-    files: string[],
-    rows: IndexerFileFactsRow[],
-  ): Promise<void> {
-    if (files.length > 0) {
-      await this.db
-        .delete(t.fileFacts)
-        .where(and(eq(t.fileFacts.repoId, repoId), inArray(t.fileFacts.filePath, files)));
-    }
-    const nonEmpty = rows.filter((r) => r.endpoints.length > 0 || r.crons.length > 0);
-    if (nonEmpty.length === 0) return;
-    const values = nonEmpty.map((r) => ({
-      repoId,
-      filePath: r.filePath,
-      endpoints: r.endpoints,
-      crons: r.crons,
-    }));
-    for (let i = 0; i < values.length; i += INSERT_CHUNK_SIZE) {
-      await this.db.insert(t.fileFacts).values(values.slice(i, i + INSERT_CHUNK_SIZE));
-    }
-  }
 }

@@ -97,7 +97,7 @@ describe("BlastRadiusCard", () => {
     expect(stat("2 symbols")).toBeInTheDocument();
     expect(stat("2 callers")).toBeInTheDocument();
     expect(stat("2 endpoints")).toBeInTheDocument();
-    expect(stat("1 cron job")).toBeInTheDocument();
+    expect(stat("1 background job")).toBeInTheDocument();
     expect(screen.getByText("New in this PR, not indexed yet: fresh")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "tree" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("img", { name: "Blast radius graph" })).toBeNull();

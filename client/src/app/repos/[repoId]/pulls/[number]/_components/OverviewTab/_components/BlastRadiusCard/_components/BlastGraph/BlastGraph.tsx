@@ -3,6 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { DownstreamImpact } from "@devdigest/shared";
+import { cronLabel } from "../../helpers";
 import { GRAPH_WIDTH, NODE_HEIGHT, NODE_WIDTH } from "./constants";
 import {
   callerHrefFor,
@@ -19,11 +20,11 @@ interface BlastGraphProps {
   indexedSha: string | null;
 }
 
-function NodeShape({ node }: { node: GraphNode }) {
+function NodeShape({ node, label }: { node: GraphNode; label: string }) {
   const colors = NODE_COLORS[node.kind];
   const body = (
     <>
-      <title>{node.label}</title>
+      <title>{label}</title>
       <rect
         x={node.x}
         y={node.y}
@@ -40,7 +41,7 @@ function NodeShape({ node }: { node: GraphNode }) {
         dominantBaseline="central"
         style={s.label}
       >
-        {truncateLabel(node.label)}
+        {truncateLabel(label)}
       </text>
     </>
   );
@@ -97,7 +98,11 @@ export function BlastGraph({ downstream, repoFullName, indexedSha }: BlastGraphP
           );
         })}
         {layout.nodes.map((node) => (
-          <NodeShape key={node.id} node={node} />
+          <NodeShape
+            key={node.id}
+            node={node}
+            label={node.kind === "cron" ? cronLabel(node.label, (name) => t("job", { name })) : node.label}
+          />
         ))}
       </svg>
       <div style={s.legend}>

@@ -51,6 +51,20 @@ describe("BlastGraph", () => {
     expect(screen.getByText("endpoints affected")).toBeInTheDocument();
   });
 
+  it("labels background job nodes by their kind", () => {
+    renderGraph([
+      {
+        symbol: "cloneRepo",
+        callers: [{ name: "runCloneJob", file: "src/repos/service.ts", line: 46, crons: ["job:clone"] }],
+        endpoints_affected: [],
+        crons_affected: ["job:clone"],
+      },
+    ]);
+    expect(screen.getByText("Job: clone", { selector: "text" })).toBeInTheDocument();
+    expect(screen.queryByText("job:clone", { selector: "text" })).not.toBeInTheDocument();
+    expect(screen.getByText("background jobs")).toBeInTheDocument();
+  });
+
   it("shows the empty text when no symbol has callers", () => {
     renderGraph([downstream[1]!]);
     expect(screen.getByText("No downstream callers to graph.")).toBeInTheDocument();

@@ -44,6 +44,7 @@ function makeRepoStub(opts: {
   const symbols: unknown[] = [];
   const references: unknown[] = [];
   let state: IndexState | null = opts.initialState ?? null;
+  let facts: Array<{ filePath: string; endpoints: string[]; crons: string[] }> = [];
 
   const stub = {
     getRepoBasics: async () => opts.basics,
@@ -100,8 +101,12 @@ function makeRepoStub(opts: {
     // T3 writes/reads — no-op/in-memory; persistence is covered by integration.
     replaceEdges: async () => {},
     replaceFileRank: async () => {},
-    replaceFileFacts: async () => {},
-    patchFileFacts: async () => {},
+    replaceFileFacts: async (
+      _id: string,
+      rows: Array<{ filePath: string; endpoints: string[]; crons: string[] }>,
+    ) => {
+      facts = rows;
+    },
     resolveReferences: async () => {},
     getRepoMapCandidates: async () => [],
     deleteRepoMapCache: async () => {},
@@ -116,6 +121,7 @@ function makeRepoStub(opts: {
     symbols,
     references,
     getState: () => state,
+    getFacts: () => facts,
   };
 }
 
@@ -380,6 +386,34 @@ describe('runIncremental', () => {
     // counter is prior (5) + this slice's filesIndexed (1).
     expect(stub.getState()!.filesIndexed).toBe(6);
     expect(stub.getState()!.lastIndexedSha).toBe('sha-new');
+  });
+
+  it('resolves job kinds from constants in unchanged files, same as a full index', async () => {
+    await writeFileAt(root, 'src/constants.ts', "export const SYNC_JOB_KIND = 'repo-sync';\n");
+    await writeFileAt(
+      root,
+      'src/worker.ts',
+      "import { SYNC_JOB_KIND } from './constants';\njobs.register(SYNC_JOB_KIND, run);\n",
+    );
+    const container = makeContainer({
+      currentHead: async () => 'sha-new',
+      diffNameOnly: async () => ['src/worker.ts'],
+    });
+
+    const incremental = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+      initialState: makeInitialState(),
+    });
+    await runIncremental(container, incremental.repo, { repoId: 'r1' });
+
+    const full = makeRepoStub({
+      basics: { id: 'r1', owner: 'acme', name: 'app', clonePath: root },
+    });
+    await runFullIndex(container, full.repo, { repoId: 'r1' });
+
+    const expected = [{ filePath: 'src/worker.ts', endpoints: [], crons: ['job:repo-sync'] }];
+    expect(incremental.getFacts()).toEqual(expected);
+    expect(full.getFacts()).toEqual(expected);
   });
 
   it('large diff (> threshold) → delegates to runFullIndex', async () => {

@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, MonoLink } from "@devdigest/ui";
 import type { DownstreamImpact } from "@devdigest/shared";
+import { cronLabel } from "../../helpers";
 import { DEPTH_INDENT_PX } from "./constants";
 import { callerHref, callerKey, callerLabel, symbolKey } from "./helpers";
 import { s } from "./styles";
@@ -96,7 +97,7 @@ export function BlastTree({ downstream, repoFullName, indexedSha }: BlastTreePro
                     {item.crons_affected.map((cron) => (
                       <span key={cron} style={s.cronChip}>
                         <Icon.Clock size={13} />
-                        {cron}
+                        {cronLabel(cron, (name) => t("job", { name }))}
                       </span>
                     ))}
                   </div>

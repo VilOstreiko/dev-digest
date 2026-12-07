@@ -7,7 +7,7 @@
     "symbols": "{count, plural, one {symbol} other {symbols}}",
     "callers": "{count, plural, one {caller} other {callers}}",
     "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
-    "crons": "{count, plural, one {cron job} other {cron jobs}}"
+    "crons": "{count, plural, one {background job} other {background jobs}}"
   },
   "view": {
     "tree": "tree",
@@ -18,6 +18,7 @@
   "noDownstream": "{count, plural, one {# changed symbol, no downstream callers found.} other {# changed symbols, no downstream callers found.}}",
   "noSymbols": "No changed symbols in indexed files.",
   "via": "via {name}",
+  "job": "Job: {name}",
   "reason": {
     "flag_off": "Code indexing is turned off, so callers cannot be listed.",
     "index_failed": "The last code index run failed, so callers cannot be listed.",
@@ -39,7 +40,7 @@
       "changed": "changed symbol",
       "callers": "callers",
       "endpoints": "endpoints affected",
-      "crons": "cron jobs"
+      "crons": "background jobs"
     }
   },
   "history": {

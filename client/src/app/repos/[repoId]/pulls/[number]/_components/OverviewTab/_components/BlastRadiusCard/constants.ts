@@ -11,3 +11,5 @@ export const VIEWS: readonly BlastView[] = ["tree", "graph"];
 export type BlastReasonKey = NonNullable<BlastRadiusResponse["reason"]>;
 
 export const NO_RESYNC_REASON: BlastReasonKey = "flag_off";
+
+export const JOB_CRON_PREFIX = "job:";

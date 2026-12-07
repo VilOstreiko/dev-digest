@@ -1,5 +1,5 @@
 import type { BlastRadiusResponse, DownstreamImpact } from "@devdigest/shared";
-import { NO_RESYNC_REASON } from "./constants";
+import { JOB_CRON_PREFIX, NO_RESYNC_REASON } from "./constants";
 
 export interface BlastStats {
   symbols: number;
@@ -30,6 +30,10 @@ export function blastStats(
     endpoints: endpoints.size,
     crons: crons.size,
   };
+}
+
+export function cronLabel(cron: string, jobLabel: (name: string) => string): string {
+  return cron.startsWith(JOB_CRON_PREFIX) ? jobLabel(cron.slice(JOB_CRON_PREFIX.length)) : cron;
 }
 
 export function hasAnyCallers(downstream: DownstreamImpact[]): boolean {
