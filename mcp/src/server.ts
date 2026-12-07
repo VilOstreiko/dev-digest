@@ -49,7 +49,7 @@ export function createServer(options: CreateServerOptions): McpServer {
     [RUN_AGENT_ON_PR]: () => registerRunAgentOnPr(server, deps),
     [GET_FINDINGS]: () => registerGetFindings(server, deps),
     [GET_CONVENTIONS]: () => registerGetConventions(server, deps),
-    [GET_BLAST_RADIUS]: () => registerGetBlastRadius(server),
+    [GET_BLAST_RADIUS]: () => registerGetBlastRadius(server, deps),
   };
   for (const name of TOOL_ORDER) registrars[name]();
   registerReviewPrPrompt(server);

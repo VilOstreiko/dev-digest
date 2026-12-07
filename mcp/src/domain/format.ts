@@ -485,20 +485,3 @@ export function formatConventions(input: {
     },
   };
 }
-
-export interface BlastRadiusOut {
-  status: 'not_implemented';
-  repo: string;
-  pr: number;
-  message: string;
-  summary?: string;
-  changed_symbols?: string[];
-}
-
-export function formatBlastRadius(repo: string, pr: number): Formatted<BlastRadiusOut> {
-  const message = 'Blast radius is not implemented yet.';
-  return {
-    text: `${repo}#${pr}: ${message} Use devdigest_get_findings for review results.`,
-    structured: { status: 'not_implemented', repo, pr, message },
-  };
-}

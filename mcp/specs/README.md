@@ -22,4 +22,4 @@ Read the relevant spec before implementing a feature.
 
 ## Index
 
-- [m4-devdigest-mcp.md](m4-devdigest-mcp.md) — stdio MCP server: five `devdigest_*` tools and the `review-pr` prompt over the DevDigest API
+- [m4-devdigest-mcp.md](m4-devdigest-mcp.md) — stdio MCP server: five `devdigest_*` tools and the `review-pr` prompt over the DevDigest API, including the blast-radius map
