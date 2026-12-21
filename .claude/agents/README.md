@@ -9,7 +9,7 @@ All seven are leaf agents: none of them can spawn other agents.
 | Agent | Responsibility | Model | Can change files | Input | Output |
 |-------|----------------|-------|------------------|-------|--------|
 | [researcher](researcher.md) | Answers one concrete question from the repo or external sources | sonnet | no | A question in the prompt | Research report (`Mode: repo \| external \| both`) or "Needs clarification" |
-| [planner](planner.md) | Turns a task into a step-by-step Development Plan | opus | no | A task in the prompt | Development Plan (`Status: READY \| NEEDS_CLARIFICATION`), saved by the main session to `.claude/plans/<slug>.md` |
+| [implementation-planner](implementation-planner.md) | Reviews the requirements and turns a task into a step-by-step Implementation Plan; never writes specs | opus | no | A task in the prompt, optionally the execution mode | Implementation Plan (`Status: READY \| NEEDS_DECISION \| NEEDS_CLARIFICATION`), saved by the main session to `.claude/plans/<slug>.md` |
 | [implementer](implementer.md) | Executes an approved plan in `client/`, `server/`, `reviewer-core/` and verifies it | sonnet | yes, guarded | Path to `.claude/plans/<slug>.md` | Code and test changes in the working tree, plus an Implementation Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
 | [test-writer](test-writer.md) | Adds tests for existing code and proves they can fail | sonnet | yes, test files only, guarded | A plan path plus step IDs, or source files plus behaviours | Test files in the working tree, plus a Test Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
 | [architecture-reviewer](architecture-reviewer.md) | Reviews a diff for architectural integrity | opus | no, read-only Bash allowlist | A base ref, optionally the plan path and the implementer handoff | Architecture Review (`Verdict: CLEAN \| FINDINGS \| INCOMPLETE`) |
@@ -19,15 +19,15 @@ All seven are leaf agents: none of them can spawn other agents.
 ## Flow
 
 ```
-task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [test-writer if tests missing]
+task ─▶ implementation-planner ─▶ plan ─▶ user answers questions, picks execution mode ─▶ implementer(s) ─▶ [test-writer if tests missing]
    ─▶ architecture-reviewer ∥ plan-verifier (∥ security review) ─▶ fixes via implementer
    ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
 ```
 
-1. The main session sends the task to `planner`.
+1. The main session sends the task to `implementation-planner`. With `NEEDS_CLARIFICATION` it relays the questions to the user and sends the answers back.
 2. The main session saves the plan verbatim to `.claude/plans/<slug>.md` (gitignored; `<slug>` comes from the plan's `Slug:` line).
-3. The user approves the plan or answers its open questions; answers are written into the same file.
-4. The main session passes the plan file path in the `implementer` prompt.
+3. The main session asks the user the plan's open questions, always including the execution mode (single-agent or multi-agent) while it is pending, and the numbered `proposed` recommendations. Answers are written into the same file; the main session sets the `Execution mode:` line and `Status: READY`. An accepted `proposed` recommendation changes the plan, so `implementation-planner` runs again with that answer.
+4. Single-agent: the main session passes the plan file path in one `implementer` prompt. Multi-agent: it installs dependencies once, then runs the waves from "Parallel groups" in order, launching one `implementer` per step of a wave in parallel with the plan path and `Steps: S<n>`; after the last wave it runs the plan's "Verification commands" itself.
 5. The main session records the report's insight candidates with the `engineering-insights` skill.
 6. `test-writer` runs when the plan's tests are missing or a reviewer reports a coverage gap. It is also callable standalone.
 7. `architecture-reviewer` and `plan-verifier` run in parallel in fresh contexts, together with the security review. Fixes go back through `implementer`.
@@ -43,23 +43,26 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
   - Bash is limited to read-only commands by the prompt only, so its read-only status rests on the prompt rather than on the tool list.
 - **Not responsible for:** changing files, using skills, planning.
 
-## planner
+## implementation-planner
 
-- **Responsibility:** read the context, place every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests and acceptance check, so the implementer does not have to guess.
+- **Responsibility:** review the requirements (task text and any existing spec) with a verdict per requirement, ask when they are ambiguous or conflicting, recommend a better approach where the code or skills show one, then place every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests, acceptance check and the requirements it covers, so the implementer does not have to guess.
+- **Specs:** read-only input. It never writes, drafts or updates a spec, never lists a `specs/` file in Steps, and reports a missing or wrong spec as an open question.
+- **Execution mode:** recommends single-agent or multi-agent from the waves and asks the user unless the prompt states the mode. While the mode is pending the plan is `NEEDS_DECISION`, which the implementer refuses.
 - **Model:** `opus`. Planning is inference: layer placement, ordering, cross-package impact.
 - **Permissions:** `Read, Grep, Glob` only; denied `Write, Edit, NotebookEdit, Bash, Skill, Agent, WebSearch, WebFetch`. Read-only is enforced by the tool list.
 - **Preloaded skills:** the ten implementation skills (see [Skills](#skills)) and `mermaid-diagram` for the plan's Diagrams section.
-- **Parallel groups:** steps are grouped into waves from `Depends on` and non-overlapping file lists, mirrored by a dependency graph in Diagrams. `implementer` still runs the steps one at a time in order; the waves only show which steps could run concurrently.
+- **Parallel groups:** steps are grouped into waves from `Depends on` and non-overlapping file lists, mirrored by a dependency graph in Diagrams. In single-agent mode one `implementer` runs the steps in order; in multi-agent mode the main session runs one `implementer` per step of a wave in parallel.
 - **Reads:** root and package `CLAUDE.md`, `INSIGHTS.md`, `<package>/specs/*.md`, [`routing.json`](../skills/pr-self-review/routing.json), and skill `examples.md` / `references/` when needed.
-- **Output sections:** Goal, Scope, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,500 words.
-- **Not responsible for:** writing code, reviewing existing code, external research (ask `researcher`).
+- **Output sections:** Goal, Scope, Requirements review, Recommendations, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,800 words.
+- **Not responsible for:** writing or updating specs, writing code, reviewing existing code, external research (ask `researcher`).
 
 ## implementer
 
 - **Responsibility:** execute the plan step by step and apply the rules of each step's skills. Cross-check every touched file against `routing.json`. Run typecheck, tests and `lint:arch` for each touched package, and fix its own failures (at most three attempts per check). Self-check the diff.
 - **Model:** `sonnet`. The plan already makes the design decisions; this agent executes them.
 - **Permissions:** `Read, Grep, Glob, Edit, Write, Bash`; denied `Skill, Agent, NotebookEdit, WebSearch, WebFetch`. Bash and file edits pass through [the write guard](#guards).
-- **Preloaded skills:** the same ten as `planner`.
+- **Preloaded skills:** the same ten as `implementation-planner`.
+- **Input:** the plan path, plus `Steps: S<n>` in multi-agent mode; with a step list it touches only those steps' files, skips installs and leaves full verification to the main session.
 - **Stops instead of expanding scope** when it would need:
   - a file the plan does not list;
   - a contract, route, schema or migration change the plan lacks;
@@ -72,7 +75,7 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 - **Responsibility:** write tests for code that already exists, following `TESTING.md` (one happy path plus the edge that matters), place them by package convention, show each new assertion failing once, and run the package checks.
 - **Model:** `sonnet`. The target and behaviours are given; this agent executes them.
 - **Permissions:** `Read, Grep, Glob, Edit, Write, Bash`; denied `Skill, Agent, NotebookEdit, WebSearch, WebFetch`. The [write guard](#guards) with `--profile test-writer` allows edits only in test files and blocks snapshot updates and new dependencies.
-- **Preloaded skills:** the same ten as `planner`. For a test file it applies the union of the skills `routing.json` maps for the test file and for the file under test.
+- **Preloaded skills:** the same ten as `implementation-planner`. For a test file it applies the union of the skills `routing.json` maps for the test file and for the file under test.
 - **Stops instead of expanding scope** when a source change is needed for testability (BLOCKED), when it finds a product defect (it keeps the failing test and reports PARTIAL), or after three failed fix attempts.
 - **Output sections:** Tests, Verification, Product defects found, Not covered and why (including e2e candidates), Insight candidates, Not done. Target length is about 800 words.
 - **Not responsible for:** production code, e2e flows, fixtures in `src/`, coverage targets, review.
@@ -88,7 +91,7 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 
 ## plan-verifier
 
-- **Responsibility:** enumerate every requirement of an approved plan (goal criteria, step files, tests and acceptance, constraints, scope exclusions, spec acceptance criteria), prove each with evidence, and list unplanned changes. It verifies Claude development plans; it is not the product's M6 Plan Verifier feature.
+- **Responsibility:** enumerate every requirement of an approved plan (goal criteria, step files, tests and acceptance, constraints, scope exclusions, spec acceptance criteria), prove each with evidence, and list unplanned changes. It verifies Claude implementation plans; it is not the product's M6 Plan Verifier feature.
 - **Model:** `opus`. A false "met" defeats the agent.
 - **Permissions:** `Read, Grep, Glob, Bash`; denied `Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch`. Bash goes through the [read-only Bash guard](#guards).
 - **Preloaded skills:** none. It reads a step's named `SKILL.md` with Read only when a quoted rule needs context.
@@ -105,7 +108,7 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 - **Output:** written files plus a Doc Report (files, section, diagrams, sources used, unverified claims, Not found). Target length is about 500 words. Conventions live in [`docs/README.md`](../../docs/README.md).
 - **Not responsible for:** `docs/agent-prompts/`, `INSIGHTS.md`, READMEs outside `docs/`, code.
 
-## Sources behind planner and implementer
+## Sources behind implementation-planner and implementer
 
 `researcher` collected these sources on 2026-11-29. Items marked *inference* are not stated in the sources; they are design choices derived from them.
 
@@ -113,7 +116,7 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 |----------|--------|------------|
 | Use only documented frontmatter fields; unknown ones are silently ignored | [Subagents](https://code.claude.com/docs/en/sub-agents) | Frontmatter of both agents |
 | The description drives delegation: triggers, "use proactively", explicit boundaries | Subagents | `description` of both agents |
-| The tool list guarantees read-only; Bash can still write | Subagents, [Best practices](https://code.claude.com/docs/en/best-practices) | `planner` has no Bash, Write or Edit |
+| The tool list guarantees read-only; Bash can still write | Subagents, [Best practices](https://code.claude.com/docs/en/best-practices) | `implementation-planner` has no Bash, Write or Edit |
 | `disallowedTools` is applied before `tools`; omitting `tools` inherits everything | Subagents | Explicit allow and deny lists in both |
 | `skills:` injects full skill content, up to 32 skills | Subagents | Ten preloaded skills; `Skill` denied to avoid loading them twice |
 | Leaf agents should deny `Agent` | Subagents | Both agents |
@@ -123,7 +126,7 @@ task ─▶ planner ─▶ plan ─▶ user approves ─▶ implementer ─▶ [
 | Independent review by a separate agent that has not seen the author's reasoning | Best practices | Architecture and security review are kept out of `implementer` |
 | Plan-validate-execute with a checkable intermediate plan; validate-fix loops | [Agent Skills best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Plan steps with files, skills and acceptance; plan as a file; three fix attempts |
 | Progressive disclosure: `SKILL.md` first, `references/` on demand | Agent Skills best practices, [Skills](https://code.claude.com/docs/en/skills) | Both agents read `examples.md` / `references/` only when needed |
-| Clarification gate and mandatory "Not found" section | *inference*, house style of [researcher.md](researcher.md) | `planner` Step 0, `implementer` plan gate |
+| Clarification gate and mandatory "Not found" section | *inference*, house style of [researcher.md](researcher.md) | `implementation-planner` Step 0, `implementer` plan gate |
 | Stop rules instead of widening scope | *inference* from Best practices | `implementer` Stop rules |
 
 Sources behind the four later agents were fetched on 2026-11-29. "Partial" means the page supports only the reworded claim given here.
@@ -159,7 +162,7 @@ Sources behind the four later agents were fetched on 2026-11-29. "Partial" means
 | Four documentation types, kept distinct | [Diátaxis](https://diataxis.fr/) | partial (no verbatim "do not mix") | `doc-writer` |
 | ADR: one decision per record, sequential numbers, Context/Decision/Status/Consequences | [Nygard](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html), [adr.github.io](https://adr.github.io/) | confirmed | `docs/decisions/` |
 | C4 levels; code level is optional | [C4 model](https://c4model.com/diagrams/code) | confirmed | no code-level diagrams |
-| Mermaid in fenced code blocks | [GitHub docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) | confirmed | `doc-writer`, `planner` Diagrams |
+| Mermaid in fenced code blocks | [GitHub docs](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) | confirmed | `doc-writer`, `implementation-planner` Diagrams |
 | Docs with code tools: Git, review, automated tests | [Write the Docs](https://www.writethedocs.org/guide/docs-as-code/) | confirmed | `doc-writer` |
 | "you", active voice, sentence-case headings | [Google developer style](https://developers.google.com/style/highlights) | confirmed | `doc-writer` style |
 
@@ -171,14 +174,14 @@ Rules taken from this repository:
 |------|--------|------------|
 | `lint:arch:routes` already fails on `main`; never raise a baseline | `server/INSIGHTS.md` | `implementer` Verify step; guard |
 | A fresh worktree needs `npm install` in `reviewer-core/`; never symlink `node_modules` | `server/INSIGHTS.md` | `implementer` Prepare step |
-| Worktrees share one Postgres database; migrate on `devdigest_<branch>` | `server/INSIGHTS.md` | `planner` Method; `implementer` Hard limits; guard |
-| There are two `vendor/shared` copies; the client imports only types | root `CLAUDE.md`, `client/INSIGHTS.md` | `planner` Method; `implementer` Self-check |
-| File → skill mapping | [`routing.json`](../skills/pr-self-review/routing.json) | `planner` Method; `implementer` Implement step |
+| Worktrees share one Postgres database; migrate on `devdigest_<branch>` | `server/INSIGHTS.md` | `implementation-planner` Method; `implementer` Hard limits; guard |
+| There are two `vendor/shared` copies; the client imports only types | root `CLAUDE.md`, `client/INSIGHTS.md` | `implementation-planner` Method; `implementer` Self-check |
+| File → skill mapping | [`routing.json`](../skills/pr-self-review/routing.json) | `implementation-planner` Method; `implementer` Implement step |
 | No new code comments; no commit or push | the user's global instructions | `implementer` Hard limits; guard |
 
 ## Skills
 
-`planner`, `implementer` and `test-writer` preload the same implementation skills through `skills:`, so the plan is written against the rules the implementer and the test-writer apply:
+`implementation-planner`, `implementer` and `test-writer` preload the same implementation skills through `skills:`, so the plan is written against the rules the implementer and the test-writer apply:
 
 `onion-architecture`, `fastify-best-practices`, `drizzle-orm-patterns`, `postgresql-table-design`, `frontend-ui-architecture`, `react-best-practices`, `next-best-practices`, `react-testing-library`, `zod`, `typescript-expert`. Together they are about 25k tokens per run.
 
@@ -188,7 +191,7 @@ The other agents preload a subset:
 |-------|------------------|
 | `architecture-reviewer` | `onion-architecture`, `frontend-ui-architecture` |
 | `plan-verifier` | none |
-| `planner` | the ten implementation skills plus `mermaid-diagram` |
+| `implementation-planner` | the ten implementation skills plus `mermaid-diagram` |
 | `doc-writer` | `mermaid-diagram` |
 
 [`routing.json`](../skills/pr-self-review/routing.json) decides which of the implementation skills apply to a given file.
@@ -201,7 +204,7 @@ Skills deliberately not preloaded:
 | `engineering-insights` | the main session writes insights |
 | `pr-self-review` | manual invocation only |
 
-When you add, rename or remove an implementation skill, update all four lists together: `routing.json`, and the `skills:` lists in `planner.md`, `implementer.md` and `test-writer.md`. Update `architecture-reviewer.md` too when the skill concerns architecture.
+When you add, rename or remove an implementation skill, update all four lists together: `routing.json`, and the `skills:` lists in `implementation-planner.md`, `implementer.md` and `test-writer.md`. Update `architecture-reviewer.md` too when the skill concerns architecture.
 
 ## Guards
 
