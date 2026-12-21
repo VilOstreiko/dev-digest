@@ -85,6 +85,9 @@ flowchart TB
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
 
+Notes: `POST /pulls/:id/review` reuses an active (`running`) run per PR + agent instead of starting a duplicate;
+the response marks it with `reused: true`.
+
 ## Environment
 
 `server/.env` (copied from `.env.example`):

@@ -6,7 +6,7 @@ import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient, MockGitHubClient, MockSecretsProvider } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
@@ -59,6 +59,24 @@ const REVIEW_FIXTURE: Review = {
     },
   ],
 };
+
+class GatedLLMProvider extends MockLLMProvider {
+  private release!: () => void;
+  private gate = new Promise<void>((resolve) => {
+    this.release = resolve;
+  });
+
+  open() {
+    this.release();
+  }
+
+  override async completeStructured<T>(
+    ...args: Parameters<MockLLMProvider['completeStructured']>
+  ): ReturnType<MockLLMProvider['completeStructured']> {
+    await this.gate;
+    return super.completeStructured<T>(...(args as Parameters<MockLLMProvider['completeStructured']>));
+  }
+}
 
 let repoSeq = 0;
 async function setupRepoAndPr(db: PgFixture['handle']['db'], workspaceId: string) {
@@ -409,6 +427,116 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     ).json();
     // seed has 2 enabled agents; we may have created more above in this PR's ws.
     expect(body.runs.length).toBeGreaterThanOrEqual(2);
+    await app.close();
+  });
+
+  async function createAgent(app: Awaited<ReturnType<typeof appWith>>, name: string) {
+    return (
+      await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name, provider: 'openai', model: 'gpt-4.1', system_prompt: 's' },
+      })
+    ).json() as { id: string };
+  }
+
+  async function insertRunningRun(prId: string, agentId: string) {
+    const [row] = await pg.handle.db
+      .insert(t.agentRuns)
+      .values({ workspaceId, agentId, prId, status: 'running', source: 'local' })
+      .returning();
+    return row!;
+  }
+
+  it('POST /pulls/:id/review reuses a running run and starts a new one once none is active', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await createAgent(app, 'ReuseAgent');
+    const active = await insertRunningRun(pr.id, agent.id);
+
+    const reused = (
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } })
+    ).json();
+    expect(reused.runs).toEqual([
+      { run_id: active.id, agent_id: agent.id, agent_name: 'ReuseAgent', reused: true },
+    ]);
+    const afterReuse = await pg.handle.db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id));
+    expect(afterReuse).toHaveLength(1);
+
+    await pg.handle.db
+      .update(t.agentRuns)
+      .set({ status: 'done' })
+      .where(eq(t.agentRuns.id, active.id));
+
+    const fresh = (
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } })
+    ).json();
+    expect(fresh.runs).toHaveLength(1);
+    expect(fresh.runs[0].reused).toBe(false);
+    expect(fresh.runs[0].run_id).not.toBe(active.id);
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 2 });
+    await app.close();
+  });
+
+  it('all:true reuses the active agent and starts the idle ones', async () => {
+    const app = await appWith(REVIEW_FIXTURE);
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const enabled = (
+      (await app.inject({ method: 'GET', url: '/agents' })).json() as { id: string; enabled: boolean }[]
+    ).filter((a) => a.enabled);
+    expect(enabled.length).toBeGreaterThanOrEqual(2);
+    const busy = enabled[0]!;
+    const active = await insertRunningRun(pr.id, busy.id);
+
+    const body = (
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { all: true } })
+    ).json();
+    const runs = body.runs as { run_id: string; agent_id: string; reused: boolean }[];
+    expect(runs).toHaveLength(enabled.length);
+    expect(runs.filter((r) => r.reused)).toEqual([
+      expect.objectContaining({ run_id: active.id, agent_id: busy.id, reused: true }),
+    ]);
+    expect(runs.filter((r) => !r.reused)).toHaveLength(enabled.length - 1);
+
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: enabled.length - 1 });
+    await pg.handle.db.update(t.agentRuns).set({ status: 'done' }).where(eq(t.agentRuns.id, active.id));
+    await app.close();
+  });
+
+  it('two concurrent POSTs for the same PR and agent share one run', async () => {
+    const llm = new GatedLLMProvider('openai', { structured: REVIEW_FIXTURE });
+    const app = await buildApp({
+      config: config(),
+      db: pg.handle.db,
+      overrides: {
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: DIFF }),
+        github: new MockGitHubClient(),
+        secrets: new MockSecretsProvider(),
+        llm: { openai: llm },
+      },
+    });
+    const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    const agent = await createAgent(app, 'ConcurrentAgent');
+
+    const [a, b] = await Promise.all([
+      app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } }),
+      app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } }),
+    ]);
+    const first = a.json().runs[0];
+    const second = b.json().runs[0];
+    expect(first.run_id).toBe(second.run_id);
+    expect([first.reused, second.reused].sort()).toEqual([false, true]);
+
+    const rows = await pg.handle.db
+      .select()
+      .from(t.agentRuns)
+      .where(and(eq(t.agentRuns.prId, pr.id), eq(t.agentRuns.agentId, agent.id)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe('running');
+
+    llm.open();
+    await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
     await app.close();
   });
 });

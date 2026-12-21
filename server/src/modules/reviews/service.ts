@@ -1,5 +1,5 @@
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
+import type { FindingActionKind, ReviewRunTarget, RunEventKind, RunTrace } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
@@ -29,6 +29,7 @@ export class ReviewService {
   private repo: ReviewRepository;
   private agents: Container['agentsRepo'];
   private executor: ReviewRunExecutor;
+  private runLocks = new Map<string, Promise<void>>();
 
   constructor(private container: Container) {
     this.repo = new ReviewRepository(container.db);
@@ -98,14 +99,16 @@ export class ReviewService {
    * Run a review for each target agent. Each agent gets its own runId
    * (= agent_runs.id) created up-front so the SSE route can be subscribed
    * before/while the run progresses. A partial failure in one agent does not
-   * abort the others.
+   * abort the others. An agent that already has a running run on this PR is not
+   * started again: its existing run is returned with `reused: true`. The
+   * check-and-create is serialized per PR + agent so concurrent calls agree.
    */
   async runReview(
     workspaceId: string,
     prId: string,
     targets: AgentRow[],
     logger?: Logger,
-  ): Promise<{ runs: { run_id: string; agent_id: string; agent_name: string }[]; reviews: ReviewDto[] }> {
+  ): Promise<{ runs: ReviewRunTarget[]; reviews: ReviewDto[] }> {
     const pull = await this.repo.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.repo.getRepo(pull.repoId);
@@ -114,27 +117,54 @@ export class ReviewService {
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
     // stream. The actual (slow) review runs in the background below.
-    const runs: { run_id: string; agent_id: string; agent_name: string }[] = [];
+    const runs: ReviewRunTarget[] = [];
     const jobs: { agent: AgentRow; runId: string }[] = [];
     for (const agent of targets) {
-      const runId = await this.repo.createAgentRun({
-        workspaceId,
-        agentId: agent.id,
-        prId,
-        provider: agent.provider,
-        model: agent.model,
+      await this.withRunLock(`${prId}:${agent.id}`, async () => {
+        const active = await this.repo.activeRunsForPull(workspaceId, prId);
+        const existing = active.find((r) => r.agent_id === agent.id);
+        if (existing) {
+          runs.push({ run_id: existing.run_id, agent_id: agent.id, agent_name: agent.name, reused: true });
+          return;
+        }
+        const runId = await this.repo.createAgentRun({
+          workspaceId,
+          agentId: agent.id,
+          prId,
+          provider: agent.provider,
+          model: agent.model,
+        });
+        runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name, reused: false });
+        jobs.push({ agent, runId });
       });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId });
     }
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.
-    void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
-      logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
-    });
+    if (jobs.length > 0) {
+      void this.executor.executeRuns(workspaceId, pull, repo, jobs, logger).catch((err) => {
+        logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
+      });
+    }
 
     return { runs, reviews: [] };
+  }
+
+  private async withRunLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.runLocks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => gate);
+    this.runLocks.set(key, tail);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.runLocks.get(key) === tail) this.runLocks.delete(key);
+    }
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {

@@ -1,0 +1,2 @@
+export const SERVER_INSTRUCTIONS =
+  'DevDigest: local AI code review for GitHub pull requests. Use these tools to list the configured reviewer agents, run an agent on a pull request and read its verdict and findings, read a repository\'s coding conventions, or check a PR\'s blast radius (not implemented yet). Typical flow: devdigest_list_agents → devdigest_run_agent_on_pr → devdigest_get_findings if the run is still going. Repositories are named owner/name, PRs by number. Requires the local DevDigest API (./scripts/dev.sh).';
