@@ -300,21 +300,60 @@ export function extractEndpoints(content: string): string[] {
   return [...out];
 }
 
+export type CronEntry = { literal: string } | { ident: string };
+
+const CRON_EXPR_RE = /\b(?:cron|schedule|CronJob)\s*[.(]?\s*\(?\s*['"`]([^'"`]*(?:\*|\d+\s+\d+)[^'"`]*)['"`]/i;
+const JOB_CALL_RE =
+  /((?:[A-Za-z_$][\w$]*\s*\??\.\s*)*)\b(?:register|enqueue)\s*\(\s*(?:[A-Za-z_$][\w$.]*\s*,\s*)?(?:(['"`])([a-z][a-z0-9_-]*)\2|([A-Z][A-Z0-9_]*))\s*[,)]/g;
+const JOB_HINT_RE = /poll|index|clone|digest|cron|sync|schedule|job|queue/i;
+const STRING_CONST_RE =
+  /\bexport\s+const\s+([A-Za-z_$][\w$]*)\s*(?::\s*string\s*)?=\s*(['"`])([^'"`\\\n]*)\2\s*(?:as\s+const\s*)?(?=;|\n|$)/g;
+
+export function extractCronEntries(content: string): CronEntry[] {
+  const src = stripComments(content);
+  const out: CronEntry[] = [];
+  for (const raw of src.split('\n')) {
+    const m = raw.match(CRON_EXPR_RE);
+    if (m) out.push({ literal: m[1]!.trim() });
+  }
+  for (const j of src.matchAll(JOB_CALL_RE)) {
+    const kind = j[3] ?? j[4]!;
+    if (!JOB_HINT_RE.test(`${j[1]} ${kind}`)) continue;
+    out.push(j[3] !== undefined ? { literal: `job:${j[3]}` } : { ident: j[4]! });
+  }
+  return out;
+}
+
+export function resolveCrons(
+  entries: readonly CronEntry[],
+  constants: ReadonlyMap<string, string>,
+): string[] {
+  const out = new Set<string>();
+  for (const e of entries) {
+    if ('literal' in e) out.add(e.literal);
+    else out.add(`job:${constants.get(e.ident) ?? e.ident}`);
+  }
+  return [...out];
+}
+
 /**
  * Heuristic cron/scheduled-job detector. Catches cron expressions in
  * `schedule('* * * * *')`, `cron.schedule(...)`, `CronJob(...)`, and
- * `jobs.register('kind')` / `enqueue(ws, 'kind')` style background work.
+ * `jobs.register(kind)` / `enqueue(ws, kind)` style background work, where
+ * `kind` is a literal or a SCREAMING_CASE constant resolved via `constants`.
  */
-export function extractCrons(content: string): string[] {
-  const out = new Set<string>();
-  const lines = stripComments(content).split('\n');
-  const cronExprRe = /\b(?:cron|schedule|CronJob)\s*[.(]?\s*\(?\s*['"`]([^'"`]*(?:\*|\d+\s+\d+)[^'"`]*)['"`]/i;
-  const jobKindRe = /\b(?:register|enqueue)\s*\(\s*(?:[A-Za-z0-9_$.]+\s*,\s*)?['"`]([a-z][a-z0-9_]*)['"`]/i;
-  for (const raw of lines) {
-    const m = raw.match(cronExprRe);
-    if (m) out.add(m[1]!.trim());
-    const j = raw.match(jobKindRe);
-    if (j && /poll|index|clone|digest|cron|sync|schedule|job/i.test(raw)) out.add(`job:${j[1]}`);
+export function extractCrons(
+  content: string,
+  constants: ReadonlyMap<string, string> = new Map(),
+): string[] {
+  return resolveCrons(extractCronEntries(content), constants);
+}
+
+export function extractStringConstants(content: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const m of stripComments(content).matchAll(STRING_CONST_RE)) {
+    if (m[2] === '`' && m[3]!.includes('${')) continue;
+    out.push([m[1]!, m[3]!]);
   }
-  return [...out];
+  return out;
 }

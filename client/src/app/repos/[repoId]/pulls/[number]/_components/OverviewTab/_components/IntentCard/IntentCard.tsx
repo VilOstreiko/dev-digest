@@ -31,7 +31,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
   if (isLoading) {
     return (
-      <section>
+      <section style={s.card}>
         {title}
         <Skeleton height={120} />
       </section>
@@ -40,15 +40,13 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
   if (isError) {
     return (
-      <section>
+      <section style={s.card}>
         {title}
-        <div style={s.card}>
-          <div style={s.stateBody}>
-            <span style={s.stateText}>{t("intent.error")}</span>
-            <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
-              {t("intent.retry")}
-            </Button>
-          </div>
+        <div style={s.stateBody}>
+          <span style={s.stateText}>{t("intent.error")}</span>
+          <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
+            {t("intent.retry")}
+          </Button>
         </div>
       </section>
     );
@@ -58,25 +56,23 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
   if (!intent) {
     return (
-      <section>
+      <section style={s.card}>
         {title}
-        <div style={s.card}>
-          <div style={s.stateBody}>
-            <div>
-              <div style={s.stateText}>{t("intent.empty")}</div>
-              <div style={s.stateHint}>{t("intent.emptyHint")}</div>
-            </div>
-            <Button
-              kind="primary"
-              size="sm"
-              icon="Sparkles"
-              loading={derive.isPending}
-              disabled={derive.isPending}
-              onClick={() => derive.mutate()}
-            >
-              {derive.isPending ? t("intent.deriving") : t("intent.derive")}
-            </Button>
+        <div style={s.stateBody}>
+          <div>
+            <div style={s.stateText}>{t("intent.empty")}</div>
+            <div style={s.stateHint}>{t("intent.emptyHint")}</div>
           </div>
+          <Button
+            kind="primary"
+            size="sm"
+            icon="Sparkles"
+            loading={derive.isPending}
+            disabled={derive.isPending}
+            onClick={() => derive.mutate()}
+          >
+            {derive.isPending ? t("intent.deriving") : t("intent.derive")}
+          </Button>
         </div>
       </section>
     );
@@ -85,7 +81,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
   const missing = unavailableSources(intent.sources);
 
   return (
-    <section>
+    <section style={s.card}>
       <SectionLabel
         icon="Target"
         right={
@@ -111,7 +107,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
       >
         {t("intent.title")}
       </SectionLabel>
-      <div style={s.card}>
+      <div>
         <blockquote style={s.summary}>{intent.summary}</blockquote>
 
         <div style={s.columns}>

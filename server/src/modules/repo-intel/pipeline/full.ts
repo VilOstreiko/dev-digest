@@ -27,7 +27,6 @@ import type { RepoRef } from '@devdigest/shared';
 import type { Container } from '../../../platform/container.js';
 import { withTimeout } from '../../../platform/resilience.js';
 import { parseSymbols, parseReferences, langForFile } from '../../../adapters/astgrep/index.js';
-import { extractEndpoints, extractCrons } from '../../../adapters/codeindex/extract.js';
 import {
   DEFAULT_REPO_MAP_TOKEN_BUDGET,
   INDEX_SOFT_BUDGET_MS,
@@ -36,13 +35,13 @@ import {
 } from '../constants.js';
 import type {
   IndexerEdgeRow,
-  IndexerFileFactsRow,
   IndexerReferenceRow,
   IndexerSymbolRow,
   RepoIntelRepository,
 } from '../repository.js';
 import type { IndexResult, IndexStatus } from '../types.js';
 import { walkClone } from './walk.js';
+import { FactsCollector } from './facts.js';
 import { computeFileRank } from './rank.js';
 import { renderRepoMap } from './repo-map.js';
 
@@ -116,7 +115,7 @@ export async function runFullIndex(
   // Parse phase ---------------------------------------------------------
   const symbolsBuf: IndexerSymbolRow[] = [];
   const refsBuf: IndexerReferenceRow[] = [];
-  const factsBuf: IndexerFileFactsRow[] = [];
+  const facts = new FactsCollector();
   const parseDegraded: ParseDegradedEntry[] = [];
   let filesIndexed = 0;
   let filesSkipped = walk.stats.skippedTooLarge;
@@ -148,6 +147,9 @@ export async function runFullIndex(
         return;
       }
       const contentHash = sha1(source);
+      // Per-file facts (endpoints/crons) so blast reads from file_facts
+      // instead of re-parsing the clone (T3 blast migration).
+      facts.add(relPath, source);
       // Per-file watchdog — a single pathological file shouldn't burn the
       // whole budget. parseSymbols/References are synchronous, so we wrap
       // them in Promise.resolve and race the timeout.
@@ -181,13 +183,6 @@ export async function runFullIndex(
             contentHash,
           });
         }
-        // Per-file facts (endpoints/crons) so blast reads from file_facts
-        // instead of re-parsing the clone (T3 blast migration).
-        const endpoints = extractEndpoints(source);
-        const crons = extractCrons(source);
-        if (endpoints.length > 0 || crons.length > 0) {
-          factsBuf.push({ filePath: relPath, endpoints, crons });
-        }
         filesIndexed += 1;
       } catch (err) {
         filesSkipped += 1;
@@ -197,6 +192,7 @@ export async function runFullIndex(
   }
 
   await parseQ.onIdle();
+  const factsBuf = facts.rows();
 
   // Persist phase -------------------------------------------------------
   // Delete-then-insert is the idempotent shape blast already uses. Keeps

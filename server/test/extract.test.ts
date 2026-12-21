@@ -6,6 +6,7 @@ import {
   extractReferences,
   extractEndpoints,
   extractCrons,
+  extractStringConstants,
 } from '../src/adapters/codeindex/extract.js';
 
 function readSrc(rel: string): string {
@@ -161,6 +162,78 @@ jobs.register('poll_repo', handler);
   it('does not count client api.* calls as endpoints', () => {
     expect(extractEndpoints("api.get('/agents')")).toEqual([]);
     expect(extractEndpoints('api.post<Agent>("/agents", input)')).toEqual([]);
+  });
+
+  it('resolves job kinds passed as constants', () => {
+    const constants = new Map([
+      ['CLONE_JOB_KIND', 'clone'],
+      ['INDEX_JOB_KIND', 'repo-intel-index'],
+    ]);
+    const src = [
+      'this.container.jobs.register(CLONE_JOB_KIND, async (p) => run(p));',
+      'await this.container.jobs.enqueue(workspaceId, INDEX_JOB_KIND, {',
+      '  repoId,',
+      '});',
+    ].join('\n');
+    expect(extractCrons(src, constants)).toEqual(['job:clone', 'job:repo-intel-index']);
+  });
+
+  it('falls back to the identifier when a constant kind is unknown', () => {
+    expect(extractCrons('jobs.enqueue(ws, DIGEST_JOB_KIND, {});')).toEqual(['job:DIGEST_JOB_KIND']);
+  });
+
+  it('accepts hyphenated literal kinds', () => {
+    expect(extractCrons("register('repo-intel-index', h)")).toEqual(['job:repo-intel-index']);
+  });
+
+  it('ignores job method declarations and plugin registrations', () => {
+    expect(
+      extractCrons(
+        [
+          'register(kind: string, handler: JobHandler): void {',
+          'async enqueue(workspaceId: string, kind: string, payload: unknown): Promise<EnqueuedJob> {',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+    expect(extractCrons('await app.register(helmet);\nawait app.register(cors, { origin });')).toEqual([]);
+    expect(extractCrons(readSrc('../src/platform/jobs.ts'))).toEqual([]);
+    expect(extractCrons(readSrc('../src/app.ts'))).toEqual([]);
+  });
+
+  it('collects exported string constants', () => {
+    const src = [
+      "export const A_KIND = 'a-kind';",
+      'export const B: string = "b";',
+      "export const C = 'c' as const;",
+      "export const D = 'd' + x;",
+      'export const E = `e-${x}`;',
+      "const LOCAL = 'local';",
+      "// export const F = 'f';",
+    ].join('\n');
+    expect(extractStringConstants(src)).toEqual([
+      ['A_KIND', 'a-kind'],
+      ['B', 'b'],
+      ['C', 'c'],
+    ]);
+  });
+
+  it('resolves the job kinds of the real job modules', () => {
+    const constants = new Map([
+      ...extractStringConstants(readSrc('../src/modules/repos/constants.ts')),
+      ...extractStringConstants(readSrc('../src/modules/repo-intel/constants.ts')),
+    ]);
+    const kinds = (rel: string) => extractCrons(readSrc(rel), constants).sort();
+    expect(kinds('../src/modules/repos/service.ts')).toEqual([
+      'job:clone',
+      'job:repo-intel-index',
+      'job:repo-intel-refresh',
+    ]);
+    expect(kinds('../src/modules/repo-intel/service.ts')).toEqual([
+      'job:repo-intel-index',
+      'job:repo-intel-refresh',
+      'job:repo-intel-resync',
+    ]);
+    expect(kinds('../src/modules/repo-intel/routes.ts')).toEqual(['job:repo-intel-resync']);
   });
 
   it('finds nothing in its own source', () => {

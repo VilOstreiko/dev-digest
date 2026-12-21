@@ -29,14 +29,20 @@ export const EXCLUDED_DIRS = [
 /** [T1] Caller fan-out cap per changed symbol (ORDER BY rank DESC LIMIT N). */
 export const MAX_CALLERS_PER_SYMBOL = 20;
 
+export const BLAST_TEST_PATH_PATTERNS = {
+  suffixes: ['.test.', '.spec.'],
+  segments: ['test', 'tests', '__tests__', 'e2e'],
+} as const;
+
 /**
  * [T1] Bumped whenever the AST extractor or symbol schema changes. A mismatch
  * with `repo_index_state.indexer_version` forces a full reindex.
  *
  * v3 (M4): endpoint/cron extractor is multi-line and comment-aware, so every
  * v2 index must be rebuilt to refresh file_facts endpoints and crons.
+ * v4: job kinds passed as exported string constants resolve to their values.
  */
-export const INDEXER_VERSION = 3;
+export const INDEXER_VERSION = 4;
 
 // --- [T2] Full-index limits (documented now, enforced in the pipeline) ------
 export const MAX_INDEXED_FILES = 5000;

@@ -17,6 +17,7 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  FileHistoryPr,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -126,6 +127,7 @@ export interface MockGitHubOptions {
   files?: Record<string, string>;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  history?: FileHistoryPr[];
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -241,6 +243,15 @@ export class MockGitHubClient implements GitHubClient {
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+
+  async listFileHistoryPrs(
+    _repo: RepoRef,
+    paths: string[],
+    _opts: { perFile: number },
+  ): Promise<FileHistoryPr[]> {
+    const wanted = new Set(paths);
+    return (this.opts.history ?? []).filter((row) => wanted.has(row.path));
   }
 }
 

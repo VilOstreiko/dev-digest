@@ -1,0 +1,68 @@
+import type { CSSProperties } from "react";
+
+const chipBase: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "3px 10px",
+  borderRadius: 6,
+  fontSize: 12,
+  fontWeight: 500,
+};
+
+export const s = {
+  list: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  row: {
+    borderStyle: "solid",
+    borderTopWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderTopColor: "var(--border)",
+    borderRightColor: "var(--border)",
+    borderBottomColor: "var(--border)",
+    borderLeftColor: "var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-surface)",
+    padding: "8px 12px",
+  } satisfies CSSProperties,
+  head: { display: "flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
+  toggle: {
+    display: "inline-flex",
+    alignItems: "center",
+    background: "none",
+    borderStyle: "none",
+    padding: 0,
+    cursor: "pointer",
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  symbolIcon: { color: "var(--text-muted)", display: "inline-flex" } satisfies CSSProperties,
+  name: { fontSize: 13, color: "var(--text-primary)" } satisfies CSSProperties,
+  kind: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  count: {
+    marginLeft: "auto",
+    fontSize: 12,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  body: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    marginTop: 8,
+    paddingLeft: 22,
+  } satisfies CSSProperties,
+  callers: { display: "flex", flexDirection: "column", gap: 4 } satisfies CSSProperties,
+  caller: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: 13,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  callerIcon: { color: "var(--text-muted)", display: "inline-flex" } satisfies CSSProperties,
+  via: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  empty: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+  chips: { display: "flex", flexWrap: "wrap", gap: 6 } satisfies CSSProperties,
+  endpointChip: { ...chipBase, background: "var(--accent-bg)", color: "var(--accent)" } satisfies CSSProperties,
+  cronChip: { ...chipBase, background: "var(--warn-bg)", color: "var(--warn)" } satisfies CSSProperties,
+};

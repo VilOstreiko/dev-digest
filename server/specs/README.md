@@ -30,3 +30,4 @@ Read the relevant spec before implementing a feature.
 - [m3-smart-diff.md](m3-smart-diff.md) — role classification of PR files, findings lines per file, smart-diff API
 - [m4-review-run-reuse.md](m4-review-run-reuse.md) — idempotent `POST /pulls/:id/review` reuses an active run per PR + agent (`reused`)
 - [m4-endpoint-extractor.md](m4-endpoint-extractor.md) — multi-line routes, comment stripping and server-only receivers in the endpoint/cron extractor; indexer v3
+- [m4-blast-radius.md](m4-blast-radius.md) — blast-radius and prior-PRs APIs over the persistent index, facade fixes (per-symbol cap, depth 2, reasons), grouping and logging
