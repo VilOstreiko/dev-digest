@@ -83,4 +83,41 @@ describe('DevDigestApi', () => {
     const empty = api(async () => json({ pr_id: PR_ID, runs: [] }));
     expect((await failure(empty.client.startReview(PR_ID, AGENT_ID))).kind).toBe('contract');
   });
+
+  it('fetches blast radius and PR history, accepting an unknown reason', async () => {
+    const blast = {
+      changed_symbols: [{ name: 'f', file: 'a.ts', kind: 'function' }],
+      downstream: [],
+      summary: '',
+      degraded: true,
+      reason: 'brand_new_reason',
+      index_status: 'weird',
+      indexed_sha: null,
+      unindexed_symbols: [],
+    };
+    const history = { history: [], degraded: true, reason: 'other' };
+    const { client, fetchImpl } = api(async (url) =>
+      json(url.endsWith('/history') ? history : blast),
+    );
+    const b = await client.getBlastRadius(PR_ID);
+    const h = await client.getPrHistory(PR_ID);
+    expect(b.reason).toBe('brand_new_reason');
+    expect(b.index_status).toBe('weird');
+    expect(h.reason).toBe('other');
+    expect(fetchImpl.mock.calls.map((c) => c[0])).toEqual([
+      `http://localhost:3001/pulls/${PR_ID}/blast-radius`,
+      `http://localhost:3001/pulls/${PR_ID}/history`,
+    ]);
+  });
+
+  it('reports a contract error when downstream is missing and rejects non-UUID ids', async () => {
+    const { client, fetchImpl } = api(async () =>
+      json({ changed_symbols: [], summary: '', degraded: false, reason: null }),
+    );
+    expect((await failure(client.getBlastRadius(PR_ID))).kind).toBe('contract');
+    fetchImpl.mockClear();
+    expect((await failure(client.getBlastRadius('nope'))).kind).toBe('validation');
+    expect((await failure(client.getPrHistory('nope'))).kind).toBe('validation');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
 });

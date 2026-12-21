@@ -93,7 +93,11 @@ Repositories are `owner/name`, PRs are numbers. Every tool takes
 | `devdigest_run_agent_on_pr` | write (costs LLM calls) | `repo`, `pr`, `agent`, `wait_seconds` (0-120, default 90) | The finished review (verdict, score, summary, up to 20 findings), or `run_id` plus a next step when it is still running. An active run of the same agent on the PR is reused (`reused: true`). |
 | `devdigest_get_findings` | read | `repo` + `pr`; optional `run_id` (only that run), `agent`, `severity`, `limit` (1-100, default 20) | The latest review per agent on the PR, or one run when `run_id` is given (an unknown run id is an error). `limit` applies per review; counts are after the severity filter; failed or cancelled runs are listed only when newer than that agent's latest review. |
 | `devdigest_get_conventions` | read | `repo`, `status` (`accepted` default, `pending`, `rejected`, `all`), `limit` (1-100, default 30) | Extracted conventions with counts; detailed adds file:line evidence. |
-| `devdigest_get_blast_radius` | read | `repo`, `pr` | Always `status: not_implemented` (not an error); calls nothing. |
+| `devdigest_get_blast_radius` | read | `repo`, `pr`, `limit` (1-100, default 20 symbols), `response_format` | The PR's changed symbols with their callers, endpoints and background jobs, totals, and prior PRs touching the same files; same data as the Blast radius block on the PR page. A degraded index is a normal result with a reason and a "Re-sync index" hint; the tool never re-syncs. |
+
+`devdigest_get_blast_radius` is titled "Get PR blast radius" and described to the model as:
+
+> Map what a pull request can break: its changed symbols, the callers of each, the API endpoints and background jobs they reach, and earlier PRs that touched the same files. Same data as the Blast radius block on the PR page. Read-only and free. degraded=true means the repo code index is missing or partial: the result explains why and says to press "Re-sync index" on the PR page; do not retry before that. Use devdigest_get_findings for review results.
 
 The `review-pr` prompt (`repo`, `pr`, optional `agent`) walks through list agents,
 run, poll findings, summarise.
@@ -107,7 +111,7 @@ npm run smoke -- --repo owner/name --pr 123
 ```
 
 It starts `dist/index.js` over stdio, lists the tools, calls `list_agents`,
-`get_conventions` and `get_findings`, and prints each response's size in characters
+`get_conventions`, `get_findings` and `get_blast_radius` (concise and detailed), and prints each response's size in characters
 and estimated tokens (`chars / 4`); every response should stay under 10k tokens.
 Add `--run --agent <id>` to also start a real review; that calls an LLM and costs money,
 so it is never the default.
@@ -122,7 +126,7 @@ npm run build && npm run inspector
 - `devdigest_list_agents` returns agents; `devdigest_get_conventions` and `devdigest_get_findings` work on a seeded repo.
 - `devdigest_get_findings` without `run_id` returns the latest review per agent; with a `run_id` from the run tool it returns only that run, and an unknown `run_id` returns the "Run <id> not found on <owner/name>#<n>" error.
 - A bad `repo` (for example `acme`) returns an `isError` result with the `owner/name` hint.
-- `devdigest_get_blast_radius` returns `not_implemented` without an error flag.
+- `devdigest_get_blast_radius` lists the same symbols and callers as the PR page's Blast radius block; a repo with a degraded index returns a reason and the "Re-sync index" hint, not an error.
 - The `review-pr` prompt is listed and renders the four steps.
 - With the API stopped, any tool returns the "API not reachable" message naming `DEVDIGEST_API_URL`.
 

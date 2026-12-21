@@ -63,6 +63,8 @@ try {
   await call('devdigest_get_conventions', { repo });
   await call('devdigest_get_findings', { repo, pr });
   await call('devdigest_get_findings', { repo, pr, response_format: 'detailed' });
+  await call('devdigest_get_blast_radius', { repo, pr });
+  await call('devdigest_get_blast_radius', { repo, pr, response_format: 'detailed' });
 
   if (values.run) {
     await call('devdigest_run_agent_on_pr', { repo, pr, agent: values.agent });

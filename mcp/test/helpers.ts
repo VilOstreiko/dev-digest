@@ -3,8 +3,10 @@ import { vi } from 'vitest';
 import { Resolver } from '../src/api/resolve.js';
 import type {
   AgentDto,
+  BlastRadiusDto,
   ConventionsList,
   FindingRecord,
+  PrHistoryDto,
   PullDto,
   RepoDto,
   ReviewRecord,
@@ -67,6 +69,49 @@ export const runSummary = (over: Partial<RunSummary> = {}): RunSummary => ({
   ...over,
 });
 
+export const blastFixture = (over: Partial<BlastRadiusDto> = {}): BlastRadiusDto => ({
+  changed_symbols: [
+    { name: 'createUser', file: 'src/users.ts', kind: 'function' },
+    { name: 'hashPassword', file: 'src/auth.ts', kind: 'function' },
+  ],
+  downstream: [
+    {
+      symbol: 'createUser',
+      file: 'src/users.ts',
+      kind: 'function',
+      callers: [
+        { name: 'signup', file: 'src/routes/signup.ts', line: 12, depth: 1, endpoints: ['POST /signup'], crons: ['job:reindex'] },
+        { name: 'seed', file: 'src/seed.ts', line: 40, depth: 2, via: 'signup', crons: ['0 3 * * *'] },
+      ],
+      endpoints_affected: ['POST /signup'],
+      crons_affected: ['job:reindex', '0 3 * * *'],
+    },
+  ],
+  summary: '2 symbols',
+  degraded: false,
+  reason: null,
+  index_status: 'ready',
+  indexed_sha: 'abcdef1234567890',
+  unindexed_symbols: [],
+  ...over,
+});
+
+export const historyFixture = (over: Partial<PrHistoryDto> = {}): PrHistoryDto => ({
+  history: [
+    {
+      pr_number: 98,
+      title: 'Add signup',
+      merged_at: '2026-11-20T10:00:00.000Z',
+      author: 'ann',
+      files_overlap: ['src/users.ts'],
+      notes: 'touched the same table',
+    },
+  ],
+  degraded: false,
+  reason: null,
+  ...over,
+});
+
 export interface FakeData {
   repos?: RepoDto[];
   pulls?: PullDto[];
@@ -75,6 +120,8 @@ export interface FakeData {
   runs?: RunSummary[];
   reviews?: ReviewRecord[];
   conventions?: ConventionsList;
+  blast?: BlastRadiusDto;
+  history?: PrHistoryDto;
 }
 
 export function makeApi(data: FakeData = {}) {
@@ -85,6 +132,8 @@ export function makeApi(data: FakeData = {}) {
     startReview: vi.fn(async () => data.target ?? { run_id: RUN_ID, agent_id: AGENT.id, agent_name: 'security', reused: false }),
     listRuns: vi.fn(async () => data.runs ?? []),
     listReviews: vi.fn(async () => data.reviews ?? []),
+    getBlastRadius: vi.fn(async (): Promise<BlastRadiusDto> => data.blast ?? blastFixture()),
+    getPrHistory: vi.fn(async (): Promise<PrHistoryDto> => data.history ?? historyFixture()),
     listConventions: vi.fn(async (): Promise<ConventionsList> => data.conventions ?? { repo_full_name: 'acme/api', candidates: [], last_scan: null }),
   };
 }

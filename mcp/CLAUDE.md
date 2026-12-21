@@ -40,6 +40,7 @@ Package manager: **npm**. Versions are pinned exactly.
 - The `reused` flag of `POST /pulls/:id/review` comes from the server; an older API without it gives a "contract mismatch" error. A run's state is read from `GET /pulls/:id/runs` and its review from `GET /pulls/:id/reviews` (`src/api/read-run.ts`); there is no per-run endpoint.
 - `DEVDIGEST_MCP_WAIT_SECONDS` (default 90, clamp 0-120) is also the advertised default of `wait_seconds`.
 - `get_findings`: `repo` and `pr` are required, `run_id` only filters to one run on that PR (unknown run id gives an error). `limit` applies per review, counts are after the severity filter, failed or cancelled runs show only when newer than that agent's latest review.
+- `get_blast_radius` makes two API calls inside `withPr` (`/blast-radius`, `/history`). A history failure (`ApiError` only) is soft: `prior_prs_status: unavailable`. It never re-syncs the index; degraded is a normal result with a hint. Job labels in `src/domain/blast.ts` (`jobLabel`) mirror the client's `describeCron`; keep both in sync.
 - A handler that returns `ok(...)` or an error result must be annotated `Promise<CallToolResult>`; see INSIGHTS.md.
 
 ## Do not touch

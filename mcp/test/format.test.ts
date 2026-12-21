@@ -5,7 +5,6 @@ import {
   BUDGET_CHARS,
   dropEmpty,
   formatAgents,
-  formatBlastRadius,
   formatConventions,
   formatFindingsResult,
   formatRunResult,
@@ -181,11 +180,5 @@ describe('format', () => {
     expect(pendingOnly.structured.hint).toBe('0 accepted, 1 pending. Call again with status="pending", or review them in the DevDigest UI.');
     const empty = formatConventions({ repo: 'a/b', statusFilter: 'accepted', list: { ...list, candidates: [], last_scan: null }, limit: 30, format: 'concise' });
     expect(empty.structured.hint).toContain('No conventions extracted yet for a/b.');
-  });
-
-  it('returns the fixed blast radius stub', () => {
-    expect(formatBlastRadius('a/b', 3).structured).toEqual({
-      status: 'not_implemented', repo: 'a/b', pr: 3, message: 'Blast radius is not implemented yet.',
-    });
   });
 });

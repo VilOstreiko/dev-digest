@@ -11,8 +11,13 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 - 2026-12-03 — SDK v2 (`@modelcontextprotocol/server` 2.4.0, zod 4.6.7) passed the S4 gate, so no fallback to v1 `@modelcontextprotocol/sdk` was needed — `McpServer`, `registerTool`/`registerPrompt` with `z.object` schemas, `StdioServerTransport` (subpath `@modelcontextprotocol/server/stdio`) and `InMemoryTransport.createLinkedPair()` (exported by `@modelcontextprotocol/client`) all exist; tests run in-process with no child process.
   Evidence: `mcp/test/sdk-smoke.test.ts`, `mcp/test/server.test.ts`
+- 2026-12-07 — `npm run smoke` prints only sizes per tool, not the response. To see a tool's real output against a live API without the Inspector, pipe three JSON-RPC lines (`initialize`, `notifications/initialized`, `tools/call`) plus a short `sleep` into `DEVDIGEST_API_URL=… node dist/index.js` and read the `id: 2` line; this is the same stdio path Claude Code uses.
+  Evidence: `mcp/scripts/smoke.ts`, `mcp/src/index.ts`
 
 ## What Doesn't Work
+
+- 2026-12-07 — Looping over PRs against a live API (e.g. to find one with a non-empty blast radius) hits the server's global limit of 120 requests per minute within one sweep; every MCP tool call also costs 2-4 requests (`/repos`, `/repos/:id/pulls`, then the tool's routes). After that every tool returns `isError` "rate limit reached" for about a minute. Pick a test PR from the UI or with a few targeted calls, and wait 60 s after a 429.
+  Evidence: `server/src/app.ts` · `rateLimit` (`max: 120, timeWindow: '1 minute'`), `mcp/src/domain/errors.ts` · `describeError`
 
 ## Codebase Patterns
 

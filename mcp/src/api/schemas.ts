@@ -114,6 +114,65 @@ export const ConventionsList = z.object({
 });
 export type ConventionsList = z.infer<typeof ConventionsList>;
 
+export const ChangedSymbol = z.object({
+  name: z.string(),
+  file: z.string(),
+  kind: z.string(),
+});
+export type ChangedSymbol = z.infer<typeof ChangedSymbol>;
+
+export const BlastCaller = z.object({
+  name: z.string(),
+  file: z.string(),
+  line: z.number().int(),
+  depth: z.union([z.literal(1), z.literal(2)]).optional(),
+  via: z.string().nullable().optional(),
+  endpoints: z.array(z.string()).optional(),
+  crons: z.array(z.string()).optional(),
+});
+export type BlastCaller = z.infer<typeof BlastCaller>;
+export type BlastCallerDto = BlastCaller;
+
+export const DownstreamImpact = z.object({
+  symbol: z.string(),
+  callers: z.array(BlastCaller),
+  endpoints_affected: z.array(z.string()),
+  crons_affected: z.array(z.string()),
+  file: z.string().optional(),
+  kind: z.string().optional(),
+});
+export type DownstreamImpact = z.infer<typeof DownstreamImpact>;
+export type DownstreamImpactDto = DownstreamImpact;
+
+export const BlastRadiusDto = z.object({
+  changed_symbols: z.array(ChangedSymbol),
+  downstream: z.array(DownstreamImpact),
+  summary: z.string(),
+  degraded: z.boolean(),
+  reason: z.string().nullable(),
+  index_status: z.string(),
+  indexed_sha: z.string().nullable(),
+  unindexed_symbols: z.array(z.object({ file: z.string(), name: z.string() })),
+});
+export type BlastRadiusDto = z.infer<typeof BlastRadiusDto>;
+
+export const PrHistoryItem = z.object({
+  pr_number: z.number().int(),
+  title: z.string(),
+  merged_at: z.string(),
+  author: z.string(),
+  files_overlap: z.array(z.string()),
+  notes: z.string(),
+});
+export type PrHistoryItem = z.infer<typeof PrHistoryItem>;
+
+export const PrHistoryDto = z.object({
+  history: z.array(PrHistoryItem),
+  degraded: z.boolean(),
+  reason: z.string().nullable(),
+});
+export type PrHistoryDto = z.infer<typeof PrHistoryDto>;
+
 export const AgentList = z.array(AgentDto);
 export const RepoList = z.array(RepoDto);
 export const PullList = z.array(PullDto);
