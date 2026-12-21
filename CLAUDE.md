@@ -26,7 +26,9 @@ tsconfig path aliases. Each package has its own `CLAUDE.md` (auto-loaded inside 
   `client/src/vendor/shared`. They have already drifted. A contract change must be
   applied to both.
 - `specs/` means different things: feature specs (markdown) in `server/`, `client/`,
-  `reviewer-core/`, but executable test flows (`*.flow.json`) in `e2e/`.
+  `mcp/`, `reviewer-core/` and, for features spanning several packages, the top-level
+  `specs/`, but executable test flows (`*.flow.json`) in `e2e/`. The spec format lives in
+  `specs/README.md`.
 - Secrets live in `~/.devdigest/secrets.json` (fallback: env), never in the DB or git.
 - Seeded agents use `openrouter` / `deepseek/deepseek-v4-flash`: reviews need
   `OPENROUTER_API_KEY`, not only OpenAI/Anthropic keys.

@@ -63,7 +63,7 @@ State the mode in the first line of your report.
 2. Locate before reading: use Glob and Grep to narrow down, then Read only the relevant ranges.
 3. Remember the repo's traps:
    - `@devdigest/shared` exists twice (`server/src/vendor/shared` and `client/src/vendor/shared`) and the copies have drifted; check both when the question concerns the contract.
-   - `specs/` holds markdown feature specs in `server/`, `client/`, `reviewer-core/`, but executable `*.flow.json` flows in `e2e/`.
+   - `specs/` holds markdown feature specs in `server/`, `client/`, `mcp/`, `reviewer-core/` and the top-level `specs/` (cross-package), but executable `*.flow.json` flows in `e2e/`.
    - There is no workspace; each package has its own `package.json` and lockfile.
 4. Bash is for read-only commands only: `git log`, `git show`, `git blame`, `git grep`, `git diff`, `ls`, `rg`, `cat`, `wc`. No network access through Bash.
 5. Every claim is backed by `path:line` (or a commit SHA for history questions). If you could not open the file, you cannot cite it.

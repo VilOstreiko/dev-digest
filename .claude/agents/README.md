@@ -2,13 +2,14 @@
 
 Project subagents for DevDigest. This file is a map of the set: who does what, with which permissions, and what goes in and out. The agent files themselves hold the full instructions.
 
-All seven are leaf agents: none of them can spawn other agents.
+All eight are leaf agents: none of them can spawn other agents.
 
 ## Overview
 
 | Agent | Responsibility | Model | Can change files | Input | Output |
 |-------|----------------|-------|------------------|-------|--------|
 | [researcher](researcher.md) | Answers one concrete question from the repo or external sources | sonnet | no | A question in the prompt | Research report (`Mode: repo \| external \| both`) or "Needs clarification" |
+| [spec-creator](spec-creator.md) | Analyses the user's sources and designs, asks the open decisions and research questions, then writes one feature spec with EARS acceptance criteria | opus | yes, spec Markdown only, guarded | Sources from the user: text, Figma or screenshots, code pointers, a Jira key | Spec Analysis (`Status: NEEDS_INPUT \| NEEDS_RESEARCH \| READY_TO_WRITE`), then the spec file plus a Spec Report (`Status: WRITTEN \| NEEDS_INPUT`) |
 | [implementation-planner](implementation-planner.md) | Reviews the requirements and turns a task into a step-by-step Implementation Plan; never writes specs | opus | no | A task in the prompt, optionally the execution mode | Implementation Plan (`Status: READY \| NEEDS_DECISION \| NEEDS_CLARIFICATION`), saved by the main session to `.claude/plans/<slug>.md` |
 | [implementer](implementer.md) | Executes an approved plan in `client/`, `server/`, `reviewer-core/` and verifies it | sonnet | yes, guarded | Path to `.claude/plans/<slug>.md` | Code and test changes in the working tree, plus an Implementation Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
 | [test-writer](test-writer.md) | Adds tests for existing code and proves they can fail | sonnet | yes, test files only, guarded | A plan path plus step IDs, or source files plus behaviours | Test files in the working tree, plus a Test Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
@@ -19,12 +20,14 @@ All seven are leaf agents: none of them can spawn other agents.
 ## Flow
 
 ```
-task ─▶ implementation-planner ─▶ plan ─▶ user answers questions, picks execution mode ─▶ implementer(s) ─▶ [test-writer if tests missing]
+sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher …] ─▶ user decides ─▶ spec (draft ─▶ approved)
+   ─▶ implementation-planner ─▶ plan ─▶ user answers questions, picks execution mode ─▶ implementer(s) ─▶ [test-writer if tests missing]
    ─▶ architecture-reviewer ∥ plan-verifier (∥ security review) ─▶ fixes via implementer
    ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
 ```
 
-1. The main session sends the task to `implementation-planner`. With `NEEDS_CLARIFICATION` it relays the questions to the user and sends the answers back.
+0. For a feature that needs a spec, the main session passes the user's sources to `spec-creator`. With research requests (`R1`, `R2`, …) it launches one `researcher` per request in parallel and resumes the same agent (SendMessage) with the reports. It relays the numbered decisions to the user and resumes the agent with the answers; the agent writes the spec as `draft`. When the user approves it, the main session resumes the agent once more to set `Status: approved`.
+1. The main session sends the task to `implementation-planner`, with the spec path when there is one. With `NEEDS_CLARIFICATION` it relays the questions to the user and sends the answers back.
 2. The main session saves the plan verbatim to `.claude/plans/<slug>.md` (gitignored; `<slug>` comes from the plan's `Slug:` line).
 3. The main session asks the user the plan's open questions, always including the execution mode (single-agent or multi-agent) while it is pending, and the numbered `proposed` recommendations. Answers are written into the same file; the main session sets the `Execution mode:` line and `Status: READY`. An accepted `proposed` recommendation changes the plan, so `implementation-planner` runs again with that answer.
 4. Single-agent: the main session passes the plan file path in one `implementer` prompt. Multi-agent: it installs dependencies once, then runs the waves from "Parallel groups" in order, launching one `implementer` per step of a wave in parallel with the plan path and `Steps: S<n>`; after the last wave it runs the plan's "Verification commands" itself.
@@ -43,6 +46,19 @@ task ─▶ implementation-planner ─▶ plan ─▶ user answers questions, pi
   - Bash is limited to read-only commands by the prompt only, so its read-only status rests on the prompt rather than on the tool list.
 - **Not responsible for:** changing files, using skills, planning.
 
+## spec-creator
+
+- **Responsibility:** turn the sources the user supplies (text, Figma links or screenshots, existing code, a Jira ticket) into one feature spec. Pass 1 writes nothing: it analyses the designs for missing states, uncovered edge cases, module interactions and UX improvements, checks the sources against the code, and returns at most ten numbered decisions per round (blocking ones marked), each with evidence and a default. Pass 2, resumed with the answers, re-checks the code, writes the spec and its index line, runs a quality gate and returns a decision ledger, a coverage table and the evidence behind statements about existing code.
+- **Research:** it cannot start agents. Questions that need broad repo search or external documentation come back as up to five research requests per round; the main session runs one `researcher` per request in parallel and resumes `spec-creator` with the reports.
+- **Handoff:** once `approved`, ACs are frozen so that `implementation-planner` and `plan-verifier` can cite `<Spec ID>/AC-n`; a changed requirement is a new superseding spec.
+- **Placement:** a feature in one package goes to `<package>/specs/`, a feature across packages to the top-level `specs/`. Files are `YYYY-MM-DD-<feature-slug>.md` with Spec ID `SPEC-YYYY-MM-DD-<feature-slug>`; acceptance criteria are `AC-n` in EARS. The format is defined in [`specs/README.md`](../../specs/README.md).
+- **Status:** writes `draft`; sets `approved` only on the user's explicit approval; marks a replaced spec `superseded by <link>`; never sets `implemented`.
+- **Model:** `opus`. Finding gaps in designs and requirements is inference.
+- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch`, Figma read tools and Jira/Confluence read tools; denied `NotebookEdit, Skill, Agent`. Edit and Write pass through the [write guard](#guards) with `--profile spec-creator`; Bash passes through the read-only Bash guard. "No files in Pass 1", "only the Status line and an index line in existing files" and "no secrets through Read" are prompt-enforced; the guards enforce the paths, no Write over an existing file and no secret paths in Bash.
+- **Preloaded skills:** `spec-writing` (EARS, testability, coverage, contract vs implementation, untrusted inputs; worked example in `examples.md`), `spec-analysis` (gap checklist, UX heuristics, decision rules) and `mermaid-diagram`.
+- **Language:** spec files in English; analysis, questions and report in the language of the request.
+- **Not responsible for:** implementation details, plans, code, e2e flows, posting to Jira or GitHub.
+
 ## implementation-planner
 
 - **Responsibility:** review the requirements (task text and any existing spec) with a verdict per requirement, ask when they are ambiguous or conflicting, recommend a better approach where the code or skills show one, then place every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests, acceptance check and the requirements it covers, so the implementer does not have to guess.
@@ -52,7 +68,7 @@ task ─▶ implementation-planner ─▶ plan ─▶ user answers questions, pi
 - **Permissions:** `Read, Grep, Glob` only; denied `Write, Edit, NotebookEdit, Bash, Skill, Agent, WebSearch, WebFetch`. Read-only is enforced by the tool list.
 - **Preloaded skills:** the ten implementation skills (see [Skills](#skills)) and `mermaid-diagram` for the plan's Diagrams section.
 - **Parallel groups:** steps are grouped into waves from `Depends on` and non-overlapping file lists, mirrored by a dependency graph in Diagrams. In single-agent mode one `implementer` runs the steps in order; in multi-agent mode the main session runs one `implementer` per step of a wave in parallel.
-- **Reads:** root and package `CLAUDE.md`, `INSIGHTS.md`, `<package>/specs/*.md`, [`routing.json`](../skills/pr-self-review/routing.json), and skill `examples.md` / `references/` when needed.
+- **Reads:** root and package `CLAUDE.md`, `INSIGHTS.md`, `specs/*.md` and `<package>/specs/*.md` (written by `spec-creator`), [`routing.json`](../skills/pr-self-review/routing.json), and skill `examples.md` / `references/` when needed.
 - **Output sections:** Goal, Scope, Requirements review, Recommendations, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,800 words.
 - **Not responsible for:** writing or updating specs, writing code, reviewing existing code, external research (ask `researcher`).
 
@@ -147,7 +163,8 @@ Sources behind the four later agents were fetched on 2026-11-29. "Partial" means
 | Code cannot depend on layers further out from the core | [Palermo, Onion Architecture](https://jeffreypalermo.com/2008/07/the-onion-architecture-part-1/) | confirmed | `architecture-reviewer` |
 | Features trace to acceptance criteria; checklists as tests for the spec | [spec-kit spec-driven.md](https://github.com/github/spec-kit/blob/main/spec-driven.md) | confirmed | `plan-verifier` |
 | Analysis is strictly read-only; coverage gaps and conflicts as findings | [spec-kit analyze.md](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md) | confirmed | `plan-verifier` |
-| Specs: requirements, design, tasks; EARS acceptance criteria | [Kiro specs](https://kiro.dev/docs/specs/), [feature specs](https://kiro.dev/docs/specs/feature-specs/) | confirmed | `plan-verifier` requirement IDs |
+| Specs: requirements, design, tasks; EARS acceptance criteria | [Kiro specs](https://kiro.dev/docs/specs/), [feature specs](https://kiro.dev/docs/specs/feature-specs/) | confirmed | `plan-verifier` requirement IDs; `spec-creator` AC format |
+| EARS: five patterns (ubiquitous, event-driven, state-driven, unwanted behaviour, optional feature) | Mavin, Wilkinson, Harwood, Novak, "Easy Approach to Requirements Syntax", IEEE RE'09 | course material, not fetched | `spec-creator` |
 | LLM judges have position, verbosity and self-enhancement biases | [Zheng et al.](https://arxiv.org/abs/2306.05685) | confirmed | evidence length never changes a verdict |
 | Mostly integration tests; do not chase coverage; fewer mocks | [Kent C. Dodds, Write tests](https://kentcdodds.com/blog/write-tests) | confirmed | `test-writer` |
 | Many unit tests, very few end-to-end | [Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) | confirmed | background; `TESTING.md` is authoritative |
@@ -193,6 +210,7 @@ The other agents preload a subset:
 | `plan-verifier` | none |
 | `implementation-planner` | the ten implementation skills plus `mermaid-diagram` |
 | `doc-writer` | `mermaid-diagram` |
+| `spec-creator` | `spec-writing`, `spec-analysis`, `mermaid-diagram` |
 
 [`routing.json`](../skills/pr-self-review/routing.json) decides which of the implementation skills apply to a given file.
 
@@ -203,6 +221,7 @@ Skills deliberately not preloaded:
 | `security` | covered by the separate security review |
 | `engineering-insights` | the main session writes insights |
 | `pr-self-review` | manual invocation only |
+| implementation skills and `security` in `spec-creator` | they are rules for building; a spec must not contain implementation detail, and the spec-level untrusted-input checklist lives in `spec-writing` |
 
 When you add, rename or remove an implementation skill, update all four lists together: `routing.json`, and the `skills:` lists in `implementation-planner.md`, `implementer.md` and `test-writer.md`. Update `architecture-reviewer.md` too when the skill concerns architecture.
 
@@ -210,7 +229,7 @@ When you add, rename or remove an implementation skill, update all four lists to
 
 Two `PreToolUse` hook scripts enforce limits that a prompt cannot. Both block with exit 2 and a reason on stderr.
 
-[`hooks/write-guard.mjs`](hooks/write-guard.mjs) takes `--profile implementer|test-writer|doc-writer`. Every profile blocks:
+[`hooks/write-guard.mjs`](hooks/write-guard.mjs) takes `--profile implementer|test-writer|doc-writer|spec-creator`. Every profile blocks:
 
 - **Git and GitHub:** `git push`, `commit`, `reset --hard`, `checkout --`, `restore`, `clean`, `stash`, and any `gh` command.
 - **Database:** `db:migrate` and `db:seed` without a per-branch `devdigest_<branch>` `DATABASE_URL`.
@@ -220,8 +239,9 @@ Extra rules per profile:
 
 - `test-writer`: Edit and Write only in `client/**/*.test.ts(x)`, `client/src/test/`, `server/test/` and `reviewer-core/test/`; Bash blocks `vitest -u` / `--update`, `pnpm add` and `npm install <name>`.
 - `doc-writer`: Edit and Write only in `docs/**/*.md` (not `docs/agent-prompts/`) and `<package>/docs/**/*.md`.
+- `spec-creator`: Edit and Write only in `specs/*.md` and `server|client|mcp|reviewer-core/specs/*.md`, with no subfolders; `e2e/specs/` is excluded. Write is refused on a file that already exists, so existing specs and READMEs change only through Edit.
 
-[`hooks/readonly-bash-guard.mjs`](hooks/readonly-bash-guard.mjs) runs inside `architecture-reviewer` and `plan-verifier` and denies by default. Every segment of a command (split on `&&`, `||`, `;`, `|`) must match the allowlist: `cd`, read-only `git` subcommands, `lint:arch`, `typecheck`, `test` and `vitest run` commands, `depcruise --output-type err`, and `ls`, `cat`, `rg`, `grep`, `wc`, `head`, `tail`, `diff`, `cmp`, `find`. It rejects output redirection, `tee`, command substitution, `xargs`, `sed -i`, `find -delete|-exec`, `lint:arch:baseline`, `--update`, `-u`, `db:*` and any install. Allowed test runners can still write caches or start containers outside the repository tree; that is accepted.
+[`hooks/readonly-bash-guard.mjs`](hooks/readonly-bash-guard.mjs) runs inside `architecture-reviewer`, `plan-verifier` and `spec-creator` and denies by default. Every segment of a command (split on `&&`, `||`, `;`, `|`) must match the allowlist: `cd`, read-only `git` subcommands, `lint:arch`, `typecheck`, `test` and `vitest run` commands, `depcruise --output-type err`, and `ls`, `cat`, `rg`, `grep`, `wc`, `head`, `tail`, `diff`, `cmp`, `find`. It rejects output redirection, `tee`, command substitution, `xargs`, `sed -i`, `find -delete|-exec`, `lint:arch:baseline`, `--update`, `-u`, `db:*`, any install, and any command naming `~/.devdigest`, `secrets.json` or a `.env*` file. Allowed test runners can still write caches or start containers outside the repository tree; that is accepted.
 
 Test them by piping hook JSON into them:
 
