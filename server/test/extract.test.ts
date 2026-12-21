@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
   extractSymbols,
@@ -5,6 +7,10 @@ import {
   extractEndpoints,
   extractCrons,
 } from '../src/adapters/codeindex/extract.js';
+
+function readSrc(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+}
 
 /**
  * A3 — unit tests for the enhanced TS/JS symbol/reference extractor (L04).
@@ -98,5 +104,81 @@ jobs.register('poll_repo', handler);
     const crons = extractCrons(src);
     expect(crons.some((c) => c.includes('*/5'))).toBe(true);
     expect(crons).toContain('job:poll_repo');
+  });
+
+  it('finds registrations that span several lines', () => {
+    expect(extractEndpoints("app.get(\n  '/m', h)")).toEqual(['GET /m']);
+    expect(
+      extractEndpoints("app.get<{\n  Params: { id: string }\n}>(\n  '/x/:id', h)"),
+    ).toEqual(['GET /x/:id']);
+    expect(
+      extractEndpoints("route({\n  method: 'POST',\n  url: '/y',\n  handler: h,\n})"),
+    ).toEqual(['POST /y']);
+  });
+
+  it('keeps the route object match inside one object literal', () => {
+    expect(
+      extractEndpoints("route({ method: 'POST', handler: h }); route({ url: '/z', handler: h });"),
+    ).toEqual([]);
+    expect(
+      extractEndpoints("route({\n  method: 'POST',\n  handler: h,\n});\nroute({\n  url: '/z',\n  handler: h,\n});"),
+    ).toEqual([]);
+  });
+
+  it('ignores registrations and crons inside comments', () => {
+    const src = [
+      "// app.get('/line', h)",
+      "/* app.post('/block', h) */",
+      '/**',
+      " * app.put('/jsdoc', h)",
+      " * cron.schedule('0 3 * * *', x)",
+      " * jobs.register('poll_x', h)",
+      ' */',
+    ].join('\n');
+    expect(extractEndpoints(src)).toEqual([]);
+    expect(extractCrons(src)).toEqual([]);
+    expect(extractEndpoints("/* c */ app.get(\n'/real', h)")).toEqual(['GET /real']);
+  });
+
+  it('does not treat // inside strings or templates as a comment', () => {
+    expect(extractEndpoints("app.get('http://x//y', h)")).toEqual(['GET http://x//y']);
+    expect(extractEndpoints("const u = 'http://h'; app.get(\n  '/after', h)")).toEqual(['GET /after']);
+    const tpl = ['const t = `${f({ a: \'}\' })}//t`;', "app.post(", "'/tpl', h)"].join('\n');
+    expect(extractEndpoints(tpl)).toEqual(['POST /tpl']);
+  });
+
+  it('survives a regex literal that contains quote characters', () => {
+    const src = [
+      'const re = /["\'`]/g;',
+      "/* app.get('/hidden', h) */",
+      "app.post(",
+      "  '/real', h)",
+    ].join('\n');
+    expect(extractEndpoints(src)).toEqual(['POST /real']);
+    expect(extractEndpoints("x = y\nreturn /a'b/; // app.get('/c', h)")).toEqual([]);
+  });
+
+  it('does not count client api.* calls as endpoints', () => {
+    expect(extractEndpoints("api.get('/agents')")).toEqual([]);
+    expect(extractEndpoints('api.post<Agent>("/agents", input)')).toEqual([]);
+  });
+
+  it('finds nothing in its own source', () => {
+    const own = readSrc('../src/adapters/codeindex/extract.ts');
+    expect(extractEndpoints(own)).toEqual([]);
+    expect(extractCrons(own)).toEqual([]);
+  });
+
+  it('finds multi-line registrations in real route files', () => {
+    const agents = extractEndpoints(readSrc('../src/modules/agents/routes.ts'));
+    expect(agents).toContain('PUT /agents/:id');
+    expect(agents).toContain('GET /agents/:id/versions/:version');
+    expect(agents).toContain('DELETE /agents/:id/skills/:skillId');
+    const pulls = extractEndpoints(readSrc('../src/modules/pulls/routes.ts'));
+    expect(pulls).toContain('GET /pulls/:id/comments');
+    expect(pulls).toContain('POST /pulls/:id/comments');
+    expect(extractEndpoints(readSrc('../src/modules/settings/routes.ts'))).toContain(
+      'POST /settings/test-connection',
+    );
   });
 });
