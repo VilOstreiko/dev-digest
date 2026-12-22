@@ -79,9 +79,3 @@ export function hasAnyCallers(downstream: DownstreamImpact[]): boolean {
 export function canResync(reason: BlastRadiusResponse["reason"]): boolean {
   return reason !== NO_RESYNC_REASON;
 }
-
-export function isNewerThan(updatedAt: string | null | undefined, baseline: string | null): boolean {
-  if (!updatedAt) return false;
-  if (!baseline) return true;
-  return Date.parse(updatedAt) > Date.parse(baseline);
-}

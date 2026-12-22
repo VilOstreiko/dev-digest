@@ -227,6 +227,7 @@ export interface GitClient {
    * subsequent index reflects the latest code. Returns the new HEAD sha.
    */
   sync(repo: RepoRef, branch: string): Promise<{ head: string }>;
+  defaultBranch(repo: RepoRef): Promise<string | null>;
   currentHead(repo: RepoRef): Promise<string>;
   diff(repo: RepoRef, base: string, head: string): Promise<UnifiedDiff>;
   /**

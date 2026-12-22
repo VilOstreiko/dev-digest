@@ -1,0 +1,86 @@
+import React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useAgentContext, useSaveAgentContext } from "./project-context";
+
+function wrap() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+}
+
+const context = (...paths: string[]) => ({
+  documents: paths.map((path) => ({ path, type: "specs", tokens: 10, status: "ok" })),
+  inherited: [],
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("context attachment hooks", () => {
+  it("sends two quick saves one after the other and ends on the last list", async () => {
+    const sent: string[][] = [];
+    const release: Array<() => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== "PUT") return Promise.resolve(json(context()));
+        const { paths } = JSON.parse(String(init.body)) as { paths: string[] };
+        sent.push(paths);
+        return new Promise<Response>((resolve) => release.push(() => resolve(json(context(...paths)))));
+      }),
+    );
+    const { result } = renderHook(
+      () => ({ saved: useAgentContext("ag1", "r1"), save: useSaveAgentContext("ag1", "r1") }),
+      { wrapper: wrap() },
+    );
+    await waitFor(() => expect(result.current.saved.isSuccess).toBe(true));
+
+    await act(async () => {
+      result.current.save.mutate(["specs/a.md"]);
+      result.current.save.mutate(["specs/a.md", "specs/b.md"]);
+    });
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(sent).toEqual([["specs/a.md"]]);
+
+    await act(async () => release[0]!());
+    await waitFor(() => expect(sent).toEqual([["specs/a.md"], ["specs/a.md", "specs/b.md"]]));
+
+    await act(async () => release[1]!());
+    await waitFor(() =>
+      expect(result.current.saved.data?.documents.map((d) => d.path)).toEqual(["specs/a.md", "specs/b.md"]),
+    );
+  });
+
+  it("keeps the last saved list when a save fails and reports the error to the caller", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "PUT"
+          ? json({ error: { code: "internal", message: "boom" } }, 500)
+          : json(context("specs/a.md")),
+      ),
+    );
+    const onSettled = vi.fn();
+    const { result } = renderHook(
+      () => ({ saved: useAgentContext("ag1", "r1"), save: useSaveAgentContext("ag1", "r1") }),
+      { wrapper: wrap() },
+    );
+    await waitFor(() => expect(result.current.saved.isSuccess).toBe(true));
+
+    act(() => result.current.save.mutate(["specs/a.md", "specs/b.md"], { onSettled }));
+    await waitFor(() => expect(result.current.save.isError).toBe(true));
+
+    expect(onSettled.mock.calls[0]![1]).toBeInstanceOf(Error);
+    expect(result.current.saved.data?.documents.map((d) => d.path)).toEqual(["specs/a.md"]);
+  });
+});

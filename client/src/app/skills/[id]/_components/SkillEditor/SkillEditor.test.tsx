@@ -24,10 +24,10 @@ const SKILL: Skill = {
 };
 
 describe("SkillEditor", () => {
-  it("renders the four tabs and switches through onTab", () => {
+  it("renders the five tabs and switches through onTab", () => {
     const onTab = vi.fn();
     renderWithProviders(<SkillEditor skill={SKILL} tab="config" onTab={onTab} />, { skills: messages });
-    for (const label of ["Config", "Preview", "Versions", "Stats"]) {
+    for (const label of ["Config", "Context", "Preview", "Versions", "Stats"]) {
       expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
     }
     expect(screen.getByText("Configuration")).toBeInTheDocument();

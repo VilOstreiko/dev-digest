@@ -6,8 +6,9 @@ import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { Agent, LinkedSkill } from "@devdigest/shared";
 import { useAgentSkills, useSetAgentSkills } from "@/lib/hooks/agents";
 import { useSkills } from "@/lib/hooks/skills";
+import { moveItem } from "@/lib/move-item";
 import { SkillLinkRow } from "./_components/SkillLinkRow";
-import { buildRows, filterLinks, moveItem, rowsKey, toggleRow, toLinksPayload } from "./helpers";
+import { buildRows, filterLinks, rowsKey, toggleRow, toLinksPayload } from "./helpers";
 import { s } from "./styles";
 
 export function SkillsTab({ agent }: { agent: Agent }) {

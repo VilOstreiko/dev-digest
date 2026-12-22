@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { contextKeys } from "./project-context";
 import type {
   Skill,
   SkillImportPreview,
@@ -68,6 +69,7 @@ export function useUpdateSkill() {
       qc.invalidateQueries({ queryKey: skillKeys.all });
       qc.invalidateQueries({ queryKey: skillKeys.versions(data.id) });
       qc.invalidateQueries({ queryKey: ["agent-skills"] });
+      qc.invalidateQueries({ queryKey: contextKeys.all });
       qc.setQueryData(skillKeys.one(data.id), data);
     },
   });
@@ -82,6 +84,7 @@ export function useDeleteSkill() {
       qc.invalidateQueries({ queryKey: ["agent-skills"] });
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.removeQueries({ queryKey: skillKeys.one(id) });
+      qc.invalidateQueries({ queryKey: contextKeys.all });
     },
   });
 }

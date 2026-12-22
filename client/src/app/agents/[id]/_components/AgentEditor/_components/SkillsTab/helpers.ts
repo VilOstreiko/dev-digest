@@ -1,13 +1,5 @@
 import type { LinkedSkill, Skill } from "@devdigest/shared";
 
-export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
-  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return [...list];
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item!);
-  return next;
-}
-
 export function buildRows(agentId: string, links: readonly LinkedSkill[], skills: readonly Skill[]): LinkedSkill[] {
   const known = new Set(skills.map((sk) => sk.id));
   const linked = links.filter((l) => known.has(l.skill_id));

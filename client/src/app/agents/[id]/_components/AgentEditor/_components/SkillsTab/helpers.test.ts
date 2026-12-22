@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LinkedSkill, Skill } from "@devdigest/shared";
-import { buildRows, moveItem, toggleRow } from "./helpers";
+import { moveItem } from "@/lib/move-item";
+import { buildRows, toggleRow } from "./helpers";
 
 describe("moveItem", () => {
   it("moves an item forward and backward", () => {

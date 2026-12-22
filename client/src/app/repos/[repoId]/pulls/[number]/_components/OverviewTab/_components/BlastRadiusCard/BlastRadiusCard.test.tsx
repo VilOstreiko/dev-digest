@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../../../messages/en/blast.json";
-import { RESYNC_TIMEOUT_MS } from "./constants";
+import { RESYNC_TIMEOUT_MS } from "@/lib/hooks/repo-resync";
 import { BlastRadiusCard } from "./BlastRadiusCard";
 
 const refetch = vi.fn();

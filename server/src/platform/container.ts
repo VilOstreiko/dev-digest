@@ -45,6 +45,10 @@ import { BlastRepository } from '../modules/blast/repository.js';
 import { BlastService } from '../modules/blast/service.js';
 import { GitHubFileHistory } from '../adapters/github/file-history.js';
 import { extractSymbols } from '../adapters/codeindex/extract.js';
+import { CloneMarkdownFiles } from '../adapters/clone-files/markdown.js';
+import { ProjectContextRepository } from '../modules/project-context/repository.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import { EXCLUDED_DIRS } from '../modules/repo-intel/constants.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -96,6 +100,7 @@ export class Container {
   private _intentService?: IntentService;
   private _smartDiffService?: SmartDiffService;
   private _blastService?: BlastService;
+  private _projectContextService?: ProjectContextService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -177,6 +182,15 @@ export class Container {
       },
       new GitHubFileHistory(() => this.github()),
       extractSymbols,
+    ));
+  }
+
+  get projectContextService(): ProjectContextService {
+    return (this._projectContextService ??= new ProjectContextService(
+      new ProjectContextRepository(this.db),
+      new CloneMarkdownFiles((repo) => this.git.clonePathFor(repo), EXCLUDED_DIRS),
+      { count: (text) => this.tokenizer.count(text) },
+      this.config.contextRoots,
     ));
   }
 

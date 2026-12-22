@@ -82,9 +82,15 @@ export class SimpleGitClient implements GitClient {
     // is usually reachable for an incremental diff; the indexer falls back to a
     // full reindex when it isn't.
     const g = this.git(repo);
-    await g.fetch(['origin', branch, '--depth', String(RESYNC_FETCH_DEPTH)]);
+    const refspec = `+refs/heads/${branch}:refs/remotes/origin/${branch}`;
+    await g.fetch(['origin', refspec, '--depth', String(RESYNC_FETCH_DEPTH)]);
     await g.reset(['--hard', `origin/${branch}`]);
     return { head: (await g.revparse(['HEAD'])).trim() };
+  }
+
+  async defaultBranch(repo: RepoRef): Promise<string | null> {
+    const raw = await this.git(repo).raw(['ls-remote', '--symref', 'origin', 'HEAD']);
+    return /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(raw)?.[1] ?? null;
   }
 
   async currentHead(repo: RepoRef): Promise<string> {

@@ -1,0 +1,1 @@
+export { InheritedRow } from "./InheritedRow";
