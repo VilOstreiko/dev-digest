@@ -102,6 +102,7 @@
     "spec-analysis": "authoring aid for specs; nothing to enforce on a diff",
     "spec-writing": "authoring aid for specs; nothing to enforce on a diff",
     "sdd": "workflow conductor, manual only; nothing to enforce on a diff",
+    "workflow-retro": "retrospective of agent runs, manual only; nothing to enforce on a diff",
     "pr-self-review": "this skill"
   }
 }

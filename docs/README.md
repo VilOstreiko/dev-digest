@@ -19,6 +19,7 @@ Cross-package documentation for DevDigest. Package-level documentation lives in 
 | `features/` | Implemented features that touch more than one package |
 | `how-to/` | Runbooks and procedures |
 | `decisions/` | Decisions with alternatives |
+| `retro/` | Lessons from multi-agent runs, written only by the manual `/workflow-retro` skill. Not written by the doc-writer agent |
 | [`agent-prompts/`](agent-prompts/README.md) | Reviewer agent prompts, synced with the database. Not written by the doc-writer agent |
 
 ## Where does it go
@@ -35,4 +36,4 @@ Cross-package documentation for DevDigest. Package-level documentation lives in 
 
 ## Index
 
-No pages yet beyond `agent-prompts/`.
+- [retro/ledger.md](retro/ledger.md) — proposals, per-agent observations and a record of every reviewed run.
