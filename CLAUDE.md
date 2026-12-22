@@ -17,6 +17,7 @@ tsconfig path aliases. Each package has its own `CLAUDE.md` (auto-loaded inside 
 ## Commands
 
 - `./scripts/dev.sh` — Postgres (Docker) + migrate + seed + API + web. Flags: `--no-seed`, `--no-client`, `--db-only`, `--mcp`.
+- `./scripts/verify.sh full` — typecheck, tests and `lint:arch:imports` of the touched packages, one line per check; `step` and `status` for agents, see `.claude/agents/README.md`.
 - `docker compose down -v` — drop the DB volume (full reset).
 - Run each package's commands from inside that package, with its own package manager.
 
