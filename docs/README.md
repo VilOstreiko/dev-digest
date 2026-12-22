@@ -36,4 +36,5 @@ Cross-package documentation for DevDigest. Package-level documentation lives in 
 
 ## Index
 
+- [features/m5-project-context.md](features/m5-project-context.md) — Project Context: which Markdown files are documents, attaching them to agents and skills, counts, refresh and known limitations.
 - [retro/ledger.md](retro/ledger.md) — proposals, per-agent observations and a record of every reviewed run.
