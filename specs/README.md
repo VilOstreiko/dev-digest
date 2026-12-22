@@ -70,4 +70,5 @@ and a worked example are in the [`spec-writing`](../.claude/skills/spec-writing/
 
 ## Index
 
-_No specs yet._
+- [2026-12-22-project-context.md](2026-12-22-project-context.md) — find and read the repository's Markdown documents and attach them to agents and skills, with their size in tokens.
+- [2026-12-22-project-context-runs.md](2026-12-22-project-context-runs.md) — send the attached documents to the reviewer in every run and show them in the run trace; depends on the spec above.
