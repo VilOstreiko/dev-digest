@@ -22,6 +22,9 @@ This file also defines the spec format for every `specs/` folder of the reposito
 - English only. No implementation details: no file paths, function or component names,
   tables or libraries. Workflow and service-communication diagrams and contracts at module
   boundaries are allowed.
+- No guesses: an unanswered question is written inline as
+  `[NEEDS CLARIFICATION: <question>]` and listed under Open questions. A spec with any marker
+  left cannot be approved, and `implementation-planner` refuses to plan from it.
 - Add a line to the index below when you add a spec.
 - When the required behaviour changes, write a new spec that supersedes the old one.
 - Specs written before this format (`<milestone>-<feature>.md`) keep their old layout.

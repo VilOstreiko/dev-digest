@@ -1,6 +1,6 @@
 # Worked example
 
-An illustrative spec in the current format. The feature, endpoint and numbers are invented to show the shape; they are not a plan or a real contract. Specs written before this format (`<milestone>-<feature>.md`) are not style examples: they contain implementation detail.
+An illustrative spec in the current format, still `draft` because two `[NEEDS CLARIFICATION]` markers are open. The feature, endpoint and numbers are invented to show the shape; they are not a plan or a real contract. Specs written before this format (`<milestone>-<feature>.md`) are not style examples: they contain implementation detail.
 
 ````md
 # Spec: Cancel a running review
@@ -36,7 +36,7 @@ A reviewer who starts a review on the wrong PR or with the wrong agent has to wa
 - Cancel clicked twice → AC-5 (button disabled), AC-6 (second request after finish).
 - Provider never answers the call in progress → AC-7.
 - Run finishes between the click and the request → AC-6.
-- Two browser tabs on the same PR → Open question 1.
+- Two browser tabs on the same PR → [NEEDS CLARIFICATION: should a second tab show "Cancelling…" without a reload?] (Open question 1).
 
 ## Non-functional requirements
 - Cancel responds within 1 s (AC-2).
@@ -65,7 +65,7 @@ sequenceDiagram
 - Cost of calls made — the LLM provider's usage response.
 
 ## Untrusted inputs
-- Run id in the request path — a run of another repository or a malformed id → AC-6 covers finished runs; Open question 2 covers ownership.
+- Run id in the request path — a run of another repository or a malformed id → AC-6 covers finished runs; ownership is [NEEDS CLARIFICATION: is a cancel for another workspace's run a 404?] (Open question 2).
 
 ## Open questions
 1. Should a second tab see "Cancelling…" without a reload? — default: yes, on its next status poll — non-blocking.
@@ -81,5 +81,5 @@ Coverage table returned in the Spec Report:
 | Edge: double click | AC-5, AC-6 |
 | Edge: provider hangs | AC-7 |
 | Edge: finished before request | AC-6 |
-| Edge: two tabs | Open question 1 |
-| Untrusted: run id | AC-6, Open question 2 |
+| Edge: two tabs | [NEEDS CLARIFICATION], Open question 1 |
+| Untrusted: run id | AC-6, [NEEDS CLARIFICATION], Open question 2 |

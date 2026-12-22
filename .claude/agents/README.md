@@ -4,37 +4,40 @@ Project subagents for DevDigest. This file is a map of the set: who does what, w
 
 All eight are leaf agents: none of them can spawn other agents.
 
+Division of labour: `spec-creator` answers *what and why* (a spec with EARS acceptance criteria), `implementation-planner` answers *how and in what order* (a plan whose every step covers AC-IDs), and `plan-verifier` closes the chain by proving every AC-ID in the working tree.
+
 ## Overview
 
 | Agent | Responsibility | Model | Can change files | Input | Output |
 |-------|----------------|-------|------------------|-------|--------|
 | [researcher](researcher.md) | Answers one concrete question from the repo or external sources | sonnet | no | A question in the prompt | Research report (`Mode: repo \| external \| both`) or "Needs clarification" |
-| [spec-creator](spec-creator.md) | Analyses the user's sources and designs, asks the open decisions and research questions, then writes one feature spec with EARS acceptance criteria | opus | yes, spec Markdown only, guarded | Sources from the user: text, Figma or screenshots, code pointers, a Jira key | Spec Analysis (`Status: NEEDS_INPUT \| NEEDS_RESEARCH \| READY_TO_WRITE`), then the spec file plus a Spec Report (`Status: WRITTEN \| NEEDS_INPUT`) |
-| [implementation-planner](implementation-planner.md) | Reviews the requirements and turns a task into a step-by-step Implementation Plan; never writes specs | opus | no | A task in the prompt, optionally the execution mode | Implementation Plan (`Status: READY \| NEEDS_DECISION \| NEEDS_CLARIFICATION`), saved by the main session to `.claude/plans/<slug>.md` |
+| [spec-creator](spec-creator.md) | What and why: walks six clarification categories over the user's sources, designs and the system state (DevDigest MCP, read-only), then writes one feature spec with EARS acceptance criteria and `[NEEDS CLARIFICATION]` instead of guesses | opus | yes, spec Markdown only, guarded | Sources from the user: text, Figma or screenshots, code pointers, a Jira key | Spec Analysis (`Status: NEEDS_INPUT \| NEEDS_RESEARCH \| READY_TO_WRITE`), then the spec file plus a Spec Report (`Status: WRITTEN \| NEEDS_INPUT`) |
+| [implementation-planner](implementation-planner.md) | How and in what order: turns an approved spec (or, without one, a clarified task) into a step-by-step Implementation Plan whose every step covers AC-IDs; never writes specs | opus | no | A task and the spec path, optionally the execution mode | Implementation Plan (`Status: READY \| NEEDS_DECISION \| NEEDS_CLARIFICATION \| BLOCKED`), saved by the main session to `.claude/plans/<slug>.md` |
 | [implementer](implementer.md) | Executes an approved plan in `client/`, `server/`, `reviewer-core/` and verifies it | sonnet | yes, guarded | Path to `.claude/plans/<slug>.md` | Code and test changes in the working tree, plus an Implementation Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
 | [test-writer](test-writer.md) | Adds tests for existing code and proves they can fail | sonnet | yes, test files only, guarded | A plan path plus step IDs, or source files plus behaviours | Test files in the working tree, plus a Test Report (`Status: DONE \| PARTIAL \| BLOCKED`) |
 | [architecture-reviewer](architecture-reviewer.md) | Reviews a diff for architectural integrity | opus | no, read-only Bash allowlist | A base ref, optionally the plan path and the implementer handoff | Architecture Review (`Verdict: CLEAN \| FINDINGS \| INCOMPLETE`) |
-| [plan-verifier](plan-verifier.md) | Checks the working tree against an approved plan, requirement by requirement | opus | no, read-only Bash allowlist | Path to `.claude/plans/<slug>.md`, optional specs and base ref | Plan Verification with a traceability matrix (`Status: VERIFIED \| GAPS \| BLOCKED`) |
+| [plan-verifier](plan-verifier.md) | Final step: checks the working tree against an approved plan and every AC-ID behind it | opus | no, read-only Bash allowlist | Path to `.claude/plans/<slug>.md`, optional specs and base ref | Plan Verification with a traceability matrix (`Status: VERIFIED \| GAPS \| BLOCKED`) |
 | [doc-writer](doc-writer.md) | Documents implemented changes under `docs/` and `<package>/docs/` | sonnet | yes, Markdown docs only, guarded | A plan path plus the implementation report, or material paths | Doc pages in the working tree, plus a Doc Report |
 
 ## Flow
 
 ```
 sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher …] ─▶ user decides ─▶ spec (draft ─▶ approved)
-   ─▶ implementation-planner ─▶ plan ─▶ user answers questions, picks execution mode ─▶ implementer(s) ─▶ [test-writer if tests missing]
-   ─▶ architecture-reviewer ∥ plan-verifier (∥ security review) ─▶ fixes via implementer
-   ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
+   ─▶ implementation-planner ─▶ plan ─▶ user picks execution mode ─▶ implementer(s) ─▶ [test-writer if tests missing]
+   ─▶ architecture-reviewer (∥ security review) ─▶ fixes via implementer
+   ─▶ doc-writer ─▶ plan-verifier (final, read-only) ─▶ /pr-self-review ─▶ user commits
 ```
 
 0. For a feature that needs a spec, the main session passes the user's sources to `spec-creator`. With research requests (`R1`, `R2`, …) it launches one `researcher` per request in parallel and resumes the same agent (SendMessage) with the reports. It relays the numbered decisions to the user and resumes the agent with the answers; the agent writes the spec as `draft`. When the user approves it, the main session resumes the agent once more to set `Status: approved`.
-1. The main session sends the task to `implementation-planner`, with the spec path when there is one. With `NEEDS_CLARIFICATION` it relays the questions to the user and sends the answers back.
+1. The main session sends the task to `implementation-planner`, with the spec path when there is one. With a spec, the planner does not re-clarify requirements: `BLOCKED` (spec not approved, `[NEEDS CLARIFICATION]` markers, contradictions) goes back to `spec-creator`. Without a spec, a task that changes behaviour or a contract is `BLOCKED` until a spec exists; any other task is clarified by the planner itself (`NEEDS_CLARIFICATION`), and the main session relays the questions and sends the answers back.
 2. The main session saves the plan verbatim to `.claude/plans/<slug>.md` (gitignored; `<slug>` comes from the plan's `Slug:` line).
-3. The main session asks the user the plan's open questions, always including the execution mode (single-agent or multi-agent) while it is pending, and the numbered `proposed` recommendations. Answers are written into the same file; the main session sets the `Execution mode:` line and `Status: READY`. An accepted `proposed` recommendation changes the plan, so `implementation-planner` runs again with that answer.
+3. The main session asks the user the plan's open questions, always including the execution mode (single-agent or multi-agent) while it is pending, and the numbered `proposed` recommendations. Answers are written into the same file; the main session sets the `Execution mode:` line and `Status: READY`. An accepted `proposed` recommendation changes the plan, so `implementation-planner` runs again with that answer; one that changes an AC goes through `spec-creator` first.
 4. Single-agent: the main session passes the plan file path in one `implementer` prompt. Multi-agent: it installs dependencies once, then runs the waves from "Parallel groups" in order, launching one `implementer` per step of a wave in parallel with the plan path and `Steps: S<n>`; after the last wave it runs the plan's "Verification commands" itself.
 5. The main session records the report's insight candidates with the `engineering-insights` skill.
 6. `test-writer` runs when the plan's tests are missing or a reviewer reports a coverage gap. It is also callable standalone.
-7. `architecture-reviewer` and `plan-verifier` run in parallel in fresh contexts, together with the security review. Fixes go back through `implementer`.
-8. `doc-writer` runs before `/pr-self-review`, because any later edit changes the gate fingerprint. Then the user commits.
+7. `architecture-reviewer` runs in a fresh context, together with the security review. Fixes go back through `implementer`.
+8. `doc-writer` runs after the fixes and before `/pr-self-review`, because any later edit changes the gate fingerprint.
+9. `plan-verifier` runs last, read-only, in a fresh context: it proves every plan requirement and every AC-ID (`<Spec ID>/AC-n` or `TASK/AC-n`). With `GAPS`, fixes go back through `implementer` (and `doc-writer` when docs change), then `plan-verifier` runs again. With `VERIFIED`, the main session runs `/pr-self-review`; being read-only, the verifier does not change the gate fingerprint. Then the user commits.
 
 `researcher` stands outside this chain. Any session or the user calls it when a question needs evidence.
 
@@ -48,28 +51,29 @@ sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher �
 
 ## spec-creator
 
-- **Responsibility:** turn the sources the user supplies (text, Figma links or screenshots, existing code, a Jira ticket) into one feature spec. Pass 1 writes nothing: it analyses the designs for missing states, uncovered edge cases, module interactions and UX improvements, checks the sources against the code, and returns at most ten numbered decisions per round (blocking ones marked), each with evidence and a default. Pass 2, resumed with the answers, re-checks the code, writes the spec and its index line, runs a quality gate and returns a decision ledger, a coverage table and the evidence behind statements about existing code.
+- **Responsibility:** answer what and why. Turn the sources the user supplies (text, Figma links or screenshots, existing code, a Jira ticket) into one feature spec. Pass 1 writes nothing: it walks the six clarification categories of `spec-analysis` (data & loading, display & sorting, interactions, state & persistence, feedback, edge cases), reports each category as asked or settled, checks the sources against the code and the running system, and returns at most ten numbered decisions per round (blocking ones marked), each with evidence and a default. Pass 2, resumed with the answers, re-checks the code, writes the spec and its index line, runs a quality gate and returns a decision ledger, a coverage table and the evidence behind statements about existing code.
 - **Research:** it cannot start agents. Questions that need broad repo search or external documentation come back as up to five research requests per round; the main session runs one `researcher` per request in parallel and resumes `spec-creator` with the reports.
 - **Handoff:** once `approved`, ACs are frozen so that `implementation-planner` and `plan-verifier` can cite `<Spec ID>/AC-n`; a changed requirement is a new superseding spec.
 - **Placement:** a feature in one package goes to `<package>/specs/`, a feature across packages to the top-level `specs/`. Files are `YYYY-MM-DD-<feature-slug>.md` with Spec ID `SPEC-YYYY-MM-DD-<feature-slug>`; acceptance criteria are `AC-n` in EARS. The format is defined in [`specs/README.md`](../../specs/README.md).
-- **Status:** writes `draft`; sets `approved` only on the user's explicit approval; marks a replaced spec `superseded by <link>`; never sets `implemented`.
+- **No guesses:** an unanswered question goes into the spec as `[NEEDS CLARIFICATION: <question>]` plus an Open question, never as an assumption. A spec with a marker left cannot be approved, and `implementation-planner` refuses it.
+- **Status:** writes `draft`; sets `approved` only on the user's explicit approval and with no marker left; marks a replaced spec `superseded by <link>`; never sets `implemented`.
 - **Model:** `opus`. Finding gaps in designs and requirements is inference.
-- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch`, Figma read tools and Jira/Confluence read tools; denied `NotebookEdit, Skill, Agent`. Edit and Write pass through the [write guard](#guards) with `--profile spec-creator`; Bash passes through the read-only Bash guard. "No files in Pass 1", "only the Status line and an index line in existing files" and "no secrets through Read" are prompt-enforced; the guards enforce the paths, no Write over an existing file and no secret paths in Bash.
-- **Preloaded skills:** `spec-writing` (EARS, testability, coverage, contract vs implementation, untrusted inputs; worked example in `examples.md`), `spec-analysis` (gap checklist, UX heuristics, decision rules) and `mermaid-diagram`.
+- **Permissions:** `Read, Grep, Glob, Edit, Write, Bash, WebSearch, WebFetch`, Figma read tools, Jira/Confluence read tools and the read-only DevDigest MCP tools (`devdigest_list_agents`, `devdigest_get_conventions`, `devdigest_get_findings`, `devdigest_get_blast_radius`; `devdigest_run_agent_on_pr` is excluded because it starts a paid review); denied `NotebookEdit, Skill, Agent`. Edit and Write pass through the [write guard](#guards) with `--profile spec-creator`; Bash passes through the read-only Bash guard. "No files in Pass 1", "only the Status line and an index line in existing files" and "no secrets through Read" are prompt-enforced; the guards enforce the paths, no Write over an existing file and no secret paths in Bash.
+- **Preloaded skills:** `spec-writing` (EARS, testability, coverage, contract vs implementation, untrusted inputs; worked example in `examples.md`), `spec-analysis` (the six clarification categories, cross-checks, decision rules) and `mermaid-diagram`.
 - **Language:** spec files in English; analysis, questions and report in the language of the request.
 - **Not responsible for:** implementation details, plans, code, e2e flows, posting to Jira or GitHub.
 
 ## implementation-planner
 
-- **Responsibility:** review the requirements (task text and any existing spec) with a verdict per requirement, ask when they are ambiguous or conflicting, recommend a better approach where the code or skills show one, then place every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests, acceptance check and the requirements it covers, so the implementer does not have to guess.
-- **Specs:** read-only input. It never writes, drafts or updates a spec, never lists a `specs/` file in Steps, and reports a missing or wrong spec as an open question.
+- **Responsibility:** answer how and in what order. With a spec (spec mode) it takes the approved ACs as the requirements without re-clarifying them, and returns `BLOCKED` when the spec is not approved, has `[NEEDS CLARIFICATION]` markers or contradicts itself or the code. Without a spec (task mode) it returns `BLOCKED` when the task changes behaviour or a contract, and otherwise derives `TASK/AC-n` requirements, gives each a verdict and asks when they are ambiguous. In both modes it recommends a better approach where the code or skills show one, then places every change in a module and layer, map each file to the project skills that govern it, and output ordered steps. Each step names its files, skills, rules to honour, tests, acceptance check and a mandatory `Covers:` list of AC-IDs, so the implementer does not have to guess and `plan-verifier` can trace every AC.
+- **Specs:** read-only input. It never writes, drafts or updates a spec, never lists a `specs/` file in Steps, and sends a missing, unapproved or wrong spec back to `spec-creator` through `BLOCKED`.
 - **Execution mode:** recommends single-agent or multi-agent from the waves and asks the user unless the prompt states the mode. While the mode is pending the plan is `NEEDS_DECISION`, which the implementer refuses.
 - **Model:** `opus`. Planning is inference: layer placement, ordering, cross-package impact.
 - **Permissions:** `Read, Grep, Glob` only; denied `Write, Edit, NotebookEdit, Bash, Skill, Agent, WebSearch, WebFetch`. Read-only is enforced by the tool list.
 - **Preloaded skills:** the ten implementation skills (see [Skills](#skills)) and `mermaid-diagram` for the plan's Diagrams section.
 - **Parallel groups:** steps are grouped into waves from `Depends on` and non-overlapping file lists, mirrored by a dependency graph in Diagrams. In single-agent mode one `implementer` runs the steps in order; in multi-agent mode the main session runs one `implementer` per step of a wave in parallel.
 - **Reads:** root and package `CLAUDE.md`, `INSIGHTS.md`, `specs/*.md` and `<package>/specs/*.md` (written by `spec-creator`), [`routing.json`](../skills/pr-self-review/routing.json), and skill `examples.md` / `references/` when needed.
-- **Output sections:** Goal, Scope, Requirements review, Recommendations, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,800 words.
+- **Output sections:** Goal, Scope, Requirements (by AC-ID), Recommendations, Context applied, Affected modules, Diagrams, Constraints, Steps, Parallel groups, Contract & cross-package changes, Verification commands, Risks, Open questions, Not found. Target length is about 1,800 words.
 - **Not responsible for:** writing or updating specs, writing code, reviewing existing code, external research (ask `researcher`).
 
 ## implementer
@@ -107,12 +111,12 @@ sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher �
 
 ## plan-verifier
 
-- **Responsibility:** enumerate every requirement of an approved plan (goal criteria, step files, tests and acceptance, constraints, scope exclusions, spec acceptance criteria), prove each with evidence, and list unplanned changes. It verifies Claude implementation plans; it is not the product's M6 Plan Verifier feature.
+- **Responsibility:** the final, read-only step of the chain. Enumerate every requirement of an approved plan (goal criteria, step files, tests and acceptance, constraints, scope exclusions) and every AC-ID behind it, read from the spec itself (`<Spec ID>/AC-n`) or the plan (`TASK/AC-n`); an AC no step covers is `not met`. Prove each with evidence and list unplanned changes. It verifies Claude implementation plans; it is not the product's M6 Plan Verifier feature.
 - **Model:** `opus`. A false "met" defeats the agent.
 - **Permissions:** `Read, Grep, Glob, Bash`; denied `Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch`. Bash goes through the [read-only Bash guard](#guards).
 - **Preloaded skills:** none. It reads a step's named `SKILL.md` with Read only when a quoted rule needs context.
 - **Verdict rules:** `met` needs positive evidence; missing evidence is `not verifiable`. No recommendations. `VERIFIED` with zero gaps is a valid outcome, and the length of evidence never changes a verdict.
-- **Output sections:** Summary, Traceability matrix, Unplanned changes, Commands run, Not found. Target length is about 1,200 words.
+- **Output sections:** Summary (with AC coverage), Traceability matrix, Unplanned changes, Commands run, Not found. Target length is about 1,200 words.
 - **Not responsible for:** architecture or security judgement, suggesting improvements, editing the plan.
 
 ## doc-writer

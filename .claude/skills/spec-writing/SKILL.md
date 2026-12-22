@@ -39,10 +39,18 @@ Banned without a number or a check: fast, quickly, user-friendly, intuitive, app
 ## Coverage
 
 - Every user story is covered by at least one AC.
-- Every edge case names its AC, or the Open question that leaves it undecided.
+- Every edge case names its AC, or the `[NEEDS CLARIFICATION]` marker and Open question that leave it undecided.
 - Every untrusted input has an `IF … THEN` AC.
 - Every Non-functional requirement with a number is also an AC, so it is verified.
 - Report the mapping as a coverage table outside the spec (story or edge case → AC ids).
+
+## No guesses: `[NEEDS CLARIFICATION]`
+
+A spec never fills a gap with an assumption. Where an answer is missing, write the question inline at the place it affects and list it under Open questions with a suggested default:
+
+`AC-9 (event-driven): WHEN the user cancels a run, the PR page shall show [NEEDS CLARIFICATION: the partial findings, or nothing until a new run?].`
+
+The default is only a suggestion; it is not applied until someone answers. A spec with any marker left cannot be approved, and `implementation-planner` refuses to plan from it.
 
 ## Numbering and stability
 
