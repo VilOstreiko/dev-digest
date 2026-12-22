@@ -50,4 +50,7 @@ and a per-agent `repo_intel` flag.
 ## Routes
 
 - `GET /repos/:id/index-state` — index status (drives the **Indexed** badge).
-- `POST /repos/:id/resync` — enqueue a re-index.
+- `POST /repos/:id/resync` — enqueue a re-index. The job first resets the clone to the
+  remote's current default branch (the stored branch when the remote names none).
+
+Both answer 404 for a repository outside the workspace.

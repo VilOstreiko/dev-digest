@@ -27,14 +27,23 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config)"]
+  CONTEXT["/repos/:repoId/context<br/>Project Context"]
+
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  SKILLS["/skills"] --> SKILL["/skills/:id<br/>editor (config · context · preview · versions · stats)"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
+  CONTEXT -->|"GET /repos/:id/context · /context/document<br/>GET /repos/:id/index-state · POST /repos/:id/resync"| API
   AGENTS -->|"/agents · /agents/:id"| API
+  AGENT -->|"GET, PUT /agents/:id/context"| API
+  SKILL -->|"GET, PUT /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
+
+Project Context is described in
+[`../docs/features/m5-project-context.md`](../docs/features/m5-project-context.md).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
