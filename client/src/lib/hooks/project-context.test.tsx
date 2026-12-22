@@ -167,4 +167,37 @@ describe.each(owners)("saving the $owner context while a read is in flight", ({ 
       expect(result.current.saved.data?.documents.map((d) => d.path)).toEqual(["specs/server.md"]),
     );
   });
+
+  it("settles a failed save and sends the queued one while the refetch is still open", async () => {
+    let gets = 0;
+    const sent: string[][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          sent.push((JSON.parse(String(init.body)) as { paths: string[] }).paths);
+          return Promise.resolve(json({ error: { code: "internal", message: "boom" } }, 500));
+        }
+        gets += 1;
+        if (gets === 1) return Promise.resolve(json(context("specs/old.md")));
+        return new Promise<Response>(() => {});
+      }),
+    );
+    const onSettled = vi.fn();
+    const { result } = renderHook(() => ({ first: useContext(), second: useContext() }), {
+      wrapper: wrap(),
+    });
+    await waitFor(() => expect(result.current.first.saved.data).toBeDefined());
+
+    act(() => {
+      result.current.first.save.mutate(["specs/a.md"], { onSettled });
+      result.current.second.save.mutate(["specs/b.md"]);
+    });
+
+    await waitFor(() => expect(sent).toEqual([["specs/a.md"], ["specs/b.md"]]));
+    await waitFor(() => expect(result.current.first.save.isError).toBe(true));
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onSettled.mock.calls[0]![1]).toBeInstanceOf(Error);
+    expect(gets).toBeGreaterThan(1);
+  });
 });

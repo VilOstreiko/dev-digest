@@ -339,6 +339,15 @@ flowchart LR
 2. Who adds the S11 line to `client/src/vendor/ui/nav.ts`? — suggested default: the main session, once the user agrees — answered: the main session adds this one entry; the user allowed it
 3. Does a disabled agent count in "Used by N agents" (AC-7)? — suggested default: yes, as the AC is written — answered: yes
 
+## Decisions after the reviews
+Decided by the user on 2026-12-22; where they differ from a step above, they win.
+1. S3: `RepoIntelService` has one workspace-scoped use case per endpoint, `getWorkspaceIndexState` and `requestResync`, which run the check themselves; `requireRepo` is private and the resync enqueue is in the service. This replaces "both handlers call `service.requireRepo` first".
+2. S6: `useRepoResync` reads index-state again before the POST. The status mock in `BlastRadiusCard.test.tsx` therefore needs `refetch`, so more than its import changes; its assertions stay the same.
+3. S7: `DocumentContent` styles headings, lists and code blocks itself, because the kit `Markdown` does not.
+4. S4, S5: the shared tokenizer counts special tokens as plain text and long unbroken runs in bounded pieces.
+5. An inherited document keeps only its read-only row (AC-22), and the client keeps its copy of the 100 KB limit.
+6. The spec is at revision 2: the `{ search_roots, documents }` response and the 409 `not_cloned` are part of its Contracts.
+
 ## Not found
 - A file-listing port, a clone-read guard, a list-valued environment variable, a token cache and a job-status route: none exist in `server/src`.
 - Markdown escaping could not be run, because `node_modules` is not installed; the S7 test proves it.

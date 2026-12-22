@@ -31,6 +31,7 @@ function stubServer(initial: { documents?: unknown[]; roots?: string[]; cloned?:
     cloned: initial.cloned ?? true,
     updatedAt: "2026-12-22T10:00:00.000Z",
     resyncs: 0,
+    resyncFails: false,
   };
   vi.stubGlobal(
     "fetch",
@@ -38,6 +39,7 @@ function stubServer(initial: { documents?: unknown[]; roots?: string[]; cloned?:
       const url = new URL(input);
       if (url.pathname === "/repos/r1/resync" && init?.method === "POST") {
         server.resyncs += 1;
+        if (server.resyncFails) return json({ error: { code: "internal", message: "boom" } }, 500);
         return json({ status: "queued" }, 202);
       }
       if (url.pathname === "/repos/r1/index-state") {
@@ -143,6 +145,28 @@ describe("ProjectContextView", () => {
     await advance(1_500);
 
     expect(screen.getByText(failed)).toBeInTheDocument();
+    expect(screen.getByText("2 documents")).toBeInTheDocument();
+    expect(within(rows()[0]!).getByTitle("docs/specs/api.md")).toBeInTheDocument();
+    expect(within(rows()[1]!).getByTitle("insights/outage.md")).toBeInTheDocument();
+  });
+
+  it("says at once that the refresh did not complete when the resync request fails", async () => {
+    const server = stubServer();
+    server.resyncFails = true;
+    renderView();
+    await screen.findByText("2 documents");
+    const button = await refreshButton();
+    vi.useFakeTimers();
+    const failed = "The refresh did not complete. The list shows the previous state.";
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+
+    server.documents = [NEW_DOC];
+    fireEvent.click(button);
+    await advance(10);
+
+    expect(server.resyncs).toBe(1);
+    expect(screen.getByText(failed)).toBeInTheDocument();
+    expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
     expect(screen.getByText("2 documents")).toBeInTheDocument();
     expect(within(rows()[0]!).getByTitle("docs/specs/api.md")).toBeInTheDocument();
     expect(within(rows()[1]!).getByTitle("insights/outage.md")).toBeInTheDocument();

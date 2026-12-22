@@ -84,6 +84,10 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
       <div style={s.warnNote} role="status">
         {t("resync.unavailable")}
       </div>
+    ) : resync.phase === "failed" ? (
+      <div style={s.warnNote} role="status">
+        {t("resync.failed")}
+      </div>
     ) : null;
   const showBody = !data.degraded || !reason || withData;
 

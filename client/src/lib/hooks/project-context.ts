@@ -85,7 +85,9 @@ export function useSaveAgentContext(agentId: string, repoId: string) {
       qc.setQueryData(queryKey, data);
       invalidateDocuments(qc, repoId);
     },
-    onError: () => qc.invalidateQueries({ queryKey }),
+    onError: () => {
+      void qc.invalidateQueries({ queryKey });
+    },
   });
 }
 
@@ -106,7 +108,9 @@ export function useSaveSkillContext(skillId: string, repoId: string) {
       invalidateDocuments(qc, repoId);
       qc.invalidateQueries({ queryKey: contextKeys.agents });
     },
-    onError: () => qc.invalidateQueries({ queryKey }),
+    onError: () => {
+      void qc.invalidateQueries({ queryKey });
+    },
   });
 }
 

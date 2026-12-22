@@ -42,7 +42,8 @@
     "action": "Re-sync index",
     "pending": "Re-syncing the index…",
     "timeout": "The re-sync is taking too long. Try again later.",
-    "unavailable": "The job runner is not available, so the index cannot be re-synced."
+    "unavailable": "The job runner is not available, so the index cannot be re-synced.",
+    "failed": "The re-sync did not complete. Try again."
   },
   "unindexed": "New in this PR, not indexed yet: {names}",
   "graph": {

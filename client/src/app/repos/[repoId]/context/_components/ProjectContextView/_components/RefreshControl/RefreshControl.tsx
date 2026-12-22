@@ -21,7 +21,7 @@ export function RefreshControl({
 }) {
   const t = useTranslations("context");
   const busy = isStarting || phase === "pending";
-  const failed = !busy && (phase === "timeout" || phase === "unavailable");
+  const failed = !busy && (phase === "timeout" || phase === "failed" || phase === "unavailable");
 
   return (
     <div style={s.control}>

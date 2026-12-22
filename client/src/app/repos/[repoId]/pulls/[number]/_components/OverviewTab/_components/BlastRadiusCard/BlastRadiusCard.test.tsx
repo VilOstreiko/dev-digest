@@ -212,6 +212,18 @@ describe("BlastRadiusCard", () => {
     expect(state.polling.at(-1)).toBe(false);
   });
 
+  it("reports a resync that did not complete when the request fails", async () => {
+    state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
+    renderCard();
+    mutate.mockImplementation((_v, opts) => opts.onError?.(new Error("boom")));
+    expect(screen.queryByText(messages.resync.failed)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    });
+    expect(screen.getByText(messages.resync.failed)).toBeInTheDocument();
+    expect(state.polling.at(-1)).toBe(false);
+  });
+
   it("times out when updatedAt never moves", async () => {
     vi.useFakeTimers();
     state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
