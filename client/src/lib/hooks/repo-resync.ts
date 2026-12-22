@@ -17,6 +17,7 @@ export function useRepoResync(repoId: string, onFinished: () => void) {
   const resync = useResyncRepoIntel(repoId);
   const [phase, setPhase] = React.useState<ResyncPhase>("idle");
   const [baseline, setBaseline] = React.useState<string | null>(null);
+  const [readingBaseline, setReadingBaseline] = React.useState(false);
   const pending = phase === "pending";
   const status = useRepoIntelStatus(repoId, pending);
   const updatedAt = status.data?.updatedAt ?? null;
@@ -34,12 +35,20 @@ export function useRepoResync(repoId: string, onFinished: () => void) {
     return () => clearTimeout(timer);
   }, [pending]);
 
-  const start = () => {
-    setBaseline(updatedAt);
+  const start = async () => {
+    setReadingBaseline(true);
+    const fresh = await status.refetch();
+    setReadingBaseline(false);
+    setBaseline(fresh.data?.updatedAt ?? null);
     resync.mutate(undefined, {
       onSuccess: (res) => setPhase(res.degraded ? "unavailable" : "pending"),
     });
   };
 
-  return { phase, start, isStarting: resync.isPending, isReady: status.data !== undefined };
+  return {
+    phase,
+    start,
+    isStarting: readingBaseline || resync.isPending,
+    isReady: status.data !== undefined,
+  };
 }

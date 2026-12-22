@@ -1,8 +1,13 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useAgentContext, useSaveAgentContext } from "./project-context";
+import { QueryClient, QueryClientProvider, useIsFetching } from "@tanstack/react-query";
+import {
+  useAgentContext,
+  useSaveAgentContext,
+  useSaveSkillContext,
+  useSkillContext,
+} from "./project-context";
 
 function wrap() {
   const qc = new QueryClient({
@@ -82,5 +87,84 @@ describe("context attachment hooks", () => {
 
     expect(onSettled.mock.calls[0]![1]).toBeInstanceOf(Error);
     expect(result.current.saved.data?.documents.map((d) => d.path)).toEqual(["specs/a.md"]);
+  });
+});
+
+const owners = [
+  {
+    owner: "agent",
+    useContext: () => ({
+      saved: useAgentContext("ag1", "r1"),
+      save: useSaveAgentContext("ag1", "r1"),
+    }),
+  },
+  {
+    owner: "skill",
+    useContext: () => ({
+      saved: useSkillContext("sk1", "r1"),
+      save: useSaveSkillContext("sk1", "r1"),
+    }),
+  },
+];
+
+describe.each(owners)("saving the $owner context while a read is in flight", ({ useContext }) => {
+  it("keeps the saved list when an older refetch answers after the save", async () => {
+    let gets = 0;
+    let releaseOldGet = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") return Promise.resolve(json(context("specs/new.md")));
+        gets += 1;
+        if (gets === 1) return Promise.resolve(json(context("specs/old.md")));
+        return new Promise<Response>((resolve) => {
+          releaseOldGet = () => resolve(json(context("specs/old.md")));
+        });
+      }),
+    );
+    const { result } = renderHook(() => ({ ...useContext(), fetching: useIsFetching() }), {
+      wrapper: wrap(),
+    });
+    const paths = () => result.current.saved.data?.documents.map((d) => d.path);
+    await waitFor(() => expect(paths()).toEqual(["specs/old.md"]));
+
+    act(() => {
+      void result.current.saved.refetch();
+    });
+    await waitFor(() => expect(result.current.fetching).toBe(1));
+    expect(gets).toBe(2);
+
+    act(() => result.current.save.mutate(["specs/new.md"]));
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
+    await waitFor(() => expect(paths()).toEqual(["specs/new.md"]));
+
+    await act(async () => releaseOldGet());
+    await waitFor(() => expect(result.current.fetching).toBe(0));
+    expect(paths()).toEqual(["specs/new.md"]);
+  });
+
+  it("reads the server's saved list again when a save fails before the first read answered", async () => {
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          return Promise.resolve(json({ error: { code: "internal", message: "boom" } }, 500));
+        }
+        gets += 1;
+        if (gets === 1) return new Promise<Response>(() => {});
+        return Promise.resolve(json(context("specs/server.md")));
+      }),
+    );
+    const { result } = renderHook(useContext, { wrapper: wrap() });
+    await waitFor(() => expect(gets).toBe(1));
+    expect(result.current.saved.data).toBeUndefined();
+
+    act(() => result.current.save.mutate(["specs/unsaved.md"]));
+    await waitFor(() => expect(result.current.save.isError).toBe(true));
+
+    await waitFor(() =>
+      expect(result.current.saved.data?.documents.map((d) => d.path)).toEqual(["specs/server.md"]),
+    );
   });
 });

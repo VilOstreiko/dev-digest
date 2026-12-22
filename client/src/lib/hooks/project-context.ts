@@ -71,6 +71,7 @@ function invalidateDocuments(qc: QueryClient, repoId: string) {
 
 export function useSaveAgentContext(agentId: string, repoId: string) {
   const qc = useQueryClient();
+  const queryKey = contextKeys.agent(agentId, repoId);
   return useMutation({
     scope: { id: `context:agent:${agentId}:${repoId}` },
     mutationFn: (paths: string[]) =>
@@ -78,15 +79,19 @@ export function useSaveAgentContext(agentId: string, repoId: string) {
         repo_id: repoId,
         paths,
       } satisfies SetContextInput),
-    onSuccess: (data) => {
-      qc.setQueryData(contextKeys.agent(agentId, repoId), data);
+    onMutate: () => qc.cancelQueries({ queryKey }),
+    onSuccess: async (data) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData(queryKey, data);
       invalidateDocuments(qc, repoId);
     },
+    onError: () => qc.invalidateQueries({ queryKey }),
   });
 }
 
 export function useSaveSkillContext(skillId: string, repoId: string) {
   const qc = useQueryClient();
+  const queryKey = contextKeys.skill(skillId, repoId);
   return useMutation({
     scope: { id: `context:skill:${skillId}:${repoId}` },
     mutationFn: (paths: string[]) =>
@@ -94,11 +99,14 @@ export function useSaveSkillContext(skillId: string, repoId: string) {
         repo_id: repoId,
         paths,
       } satisfies SetContextInput),
-    onSuccess: (data) => {
-      qc.setQueryData(contextKeys.skill(skillId, repoId), data);
+    onMutate: () => qc.cancelQueries({ queryKey }),
+    onSuccess: async (data) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData(queryKey, data);
       invalidateDocuments(qc, repoId);
       qc.invalidateQueries({ queryKey: contextKeys.agents });
     },
+    onError: () => qc.invalidateQueries({ queryKey }),
   });
 }
 

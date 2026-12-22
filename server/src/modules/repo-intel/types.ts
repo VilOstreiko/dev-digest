@@ -39,6 +39,10 @@ export interface IndexResult {
   reason?: string;
 }
 
+export type ResyncRequest =
+  | { status: 'accepted'; jobId: string }
+  | { status: 'accepted'; degraded: true; reason: 'no_handler' };
+
 export interface IndexState extends IndexResult {
   repoId: string;
   lastIndexedSha: string;

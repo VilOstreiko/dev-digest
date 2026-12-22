@@ -39,6 +39,7 @@ import type {
   RefRow,
   RepoIntel,
   RepoMapResult,
+  ResyncRequest,
   SignatureRow,
   SymbolRow,
 } from './types.js';
@@ -163,7 +164,23 @@ export class RepoIntelService implements RepoIntel {
     return runIncremental(this.container, this.repo, { repoId });
   }
 
-  async requireRepo(workspaceId: string, repoId: string): Promise<void> {
+  async getWorkspaceIndexState(workspaceId: string, repoId: string): Promise<IndexState> {
+    await this.requireRepo(workspaceId, repoId);
+    return this.container.repoIntel.getIndexState(repoId);
+  }
+
+  async requestResync(workspaceId: string, repoId: string): Promise<ResyncRequest> {
+    await this.requireRepo(workspaceId, repoId);
+    try {
+      const job = await this.container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+      if (job.id) return { status: 'accepted', jobId: job.id };
+    } catch {
+      // swallow — degraded path
+    }
+    return { status: 'accepted', degraded: true, reason: 'no_handler' };
+  }
+
+  private async requireRepo(workspaceId: string, repoId: string): Promise<void> {
     if (!(await this.repo.repoExists(workspaceId, repoId))) {
       throw new NotFoundError('Repository not found');
     }

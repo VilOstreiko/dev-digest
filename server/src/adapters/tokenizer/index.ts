@@ -17,9 +17,36 @@ export interface Tokenizer {
   count(text: string): number;
 }
 
+const MAX_RUN_CHARS = 32;
+const LONG_RUN = new RegExp(
+  `(\\p{L}{${MAX_RUN_CHARS + 1},}|[^\\s\\p{L}\\p{N}]{${MAX_RUN_CHARS + 1},}|\\s{${MAX_RUN_CHARS + 1},})`,
+  'u',
+);
+const RUN_PIECE = new RegExp(`[\\s\\S]{1,${MAX_RUN_CHARS}}`, 'gu');
+
 /** Heuristic fallback used before/instead of a real encoder. */
 export function approxTokens(text: string): number {
   return Math.ceil(text.length / 4);
+}
+
+function encodedLength(enc: Tiktoken, text: string): number {
+  return enc.encode(text, [], []).length;
+}
+
+function countInBoundedPieces(enc: Tiktoken, text: string): number {
+  const pieceCounts = new Map<string, number>();
+  const countPiece = (piece: string): number => {
+    let tokens = pieceCounts.get(piece);
+    if (tokens === undefined) {
+      tokens = encodedLength(enc, piece);
+      pieceCounts.set(piece, tokens);
+    }
+    return tokens;
+  };
+  return text.split(LONG_RUN).reduce((total, segment, i) => {
+    if (i % 2 === 0) return total + encodedLength(enc, segment);
+    return (segment.match(RUN_PIECE) ?? []).reduce((sum, piece) => sum + countPiece(piece), total);
+  }, 0);
 }
 
 export class TiktokenTokenizer implements Tokenizer {
@@ -28,12 +55,17 @@ export class TiktokenTokenizer implements Tokenizer {
 
   count(text: string): number {
     if (this.broken) return approxTokens(text);
+    let enc: Tiktoken;
     try {
-      this.enc ??= getEncoding('cl100k_base');
-      return this.enc.encode(text).length;
+      enc = this.enc ??= getEncoding('cl100k_base');
     } catch {
       // BPE load failed once — don't retry per call; stick to the heuristic.
       this.broken = true;
+      return approxTokens(text);
+    }
+    try {
+      return countInBoundedPieces(enc, text);
+    } catch {
       return approxTokens(text);
     }
   }
