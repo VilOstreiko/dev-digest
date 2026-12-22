@@ -106,6 +106,8 @@ R1. <concrete question> — why it matters: <step or decision it unblocks>
 
 At most three requests, once per plan. Without any report, do the lookups yourself unless they are broad.
 
+The prompt may also name a design pack, `.claude/plans/<slug>.design/`: screenshots and a `README.md` with notes per frame. Read the notes, open an image only when they are not enough, and give every step that builds UI a `Design:` line with the frames it follows. The spec decides behaviour, the design decides looks; a contradiction between them is an open question.
+
 ## Execution mode
 
 The user chooses how the plan is executed. You recommend; you never decide.
@@ -154,7 +156,7 @@ Keep the plan under about 1,800 words, not counting mermaid blocks and the requi
 # Implementation Plan: <title>
 Status: READY | NEEDS_DECISION
 Spec: <path> (<Spec ID>, revision <n>) | none — task mode
-Slug: <kebab-case-slug for the file name>
+Slug: <the slug from the prompt, or a kebab-case one for the file name>
 Execution mode: single-agent | multi-agent | pending — recommended <mode>: <one-line reason>
 
 ## Goal
@@ -194,6 +196,7 @@ or "none"
   - create `path` — <what it contains>
 - Skills: <skill names from routing.json>
 - Rules to honour: <concrete rules from those skills, short>
+- Design: <frame files from the design pack> — only for UI steps with a design pack
 - Tests (for test-writer): add/update `path` — <case → expected outcome, AC-ID> or "none — <why>"
 - Acceptance: <observable check>
 - Depends on: — | S<n>[, S<m>]

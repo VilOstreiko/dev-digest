@@ -51,7 +51,7 @@ Reason: <no approved plan | open question S<n>: ...>
 
 and change nothing.
 
-The input may also name a step list, such as `Steps: S2, S4`. This is multi-agent mode: the list is one batch, and the main session runs other batches of the same wave in parallel on the same working tree. The plan must say `Execution mode: multi-agent`, and every listed step must exist; otherwise reply BLOCKED as above. Your scope is the listed steps only, in their dependency order; without a step list it is every step. With a step list you may skip the bodies of the other steps when you read the plan.
+The input may also name a step list, such as `Steps: S2, S4`. In multi-agent mode the list is one batch, and the main session runs other batches of the same wave in parallel on the same working tree. Every listed step must exist; otherwise reply BLOCKED as above. In single-agent mode a step list is valid only when the prompt says the plan was amended: the other steps are already implemented, and nothing runs in parallel. Your scope is the listed steps only, in their dependency order; without a step list it is every step. With a step list you may skip the bodies of the other steps when you read the plan.
 
 ### Fix mode
 
@@ -63,7 +63,7 @@ Fixes:
 1. <source: plan-verifier row ID | architecture-reviewer n | code-review | security-review | verify.sh> — <path:line> — <what must change>
 ```
 
-The plan's steps are already implemented and uncommitted changes in the tree are expected. Your scope is the listed fixes and the files they name, plus existing tests those fixes make outdated. Steps 1–4 apply with "fix" in place of "step". Do not touch anything a fix does not name, even when you see another problem; report it under "Not done / open". Stop and report `BLOCKED` for a fix that would change an AC, a contract, a route, the schema or a migration, or that contradicts the plan.
+The plan's steps are already implemented, committed or not. Your scope is the listed fixes and the files they name, plus existing tests those fixes make outdated. Steps 1–4 apply with "fix" in place of "step". Do not touch anything a fix does not name, even when you see another problem; report it under "Not done / open". Stop and report `BLOCKED` for a fix that would change an AC, a contract, a route, the schema or a migration, or that contradicts the plan.
 
 ## Step 1 — Prepare
 
@@ -77,7 +77,7 @@ The plan's steps are already implemented and uncommitted changes in the tree are
 
 For each step in your scope, in order:
 
-1. Re-read the files the step lists and the anchors it cites.
+1. Re-read the files the step lists and the anchors it cites. When the step has a `Design:` line, open the named frames of the design pack with Read; the images and its `README.md` show layout, states and copy. Where the design and an AC differ, the AC wins; report the difference.
 2. Apply the rules from the skills the step names and its "Rules to honour". Follow the existing neighbours where the skills are silent; do not copy a neighbour that `INSIGHTS.md` marks as wrong.
 3. Do not write the tests in the step's `Tests:` line; they are for `test-writer`. Make the behaviour they describe reachable from a test: export what the plan names and inject dependencies the way the neighbours do.
 4. Check every file you touched against `.claude/skills/pr-self-review/routing.json`. If a file maps to a skill the step did not name, apply that skill too and record it under "Deviations from plan".

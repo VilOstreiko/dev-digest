@@ -21,6 +21,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [spec-analysis](spec-analysis/SKILL.md) | Specs | Pre-spec analysis: missing states, edge cases, module interactions, UX heuristics, decisions with evidence and defaults |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [engineering-insights](engineering-insights/SKILL.md) | Shared | Capture non-obvious findings into the package INSIGHTS.md (append-only) |
+| [sdd](sdd/SKILL.md) | Shared | Spec-driven run of a feature (manual `/sdd` only): spec → plan → code and tests → reviews → bounded fix loop; resumable with `/sdd resume <slug>` |
 | [pr-self-review](pr-self-review/SKILL.md) | Shared | Pre-PR gate (manual `/pr-self-review` only): routes the local diff to the owning skills, runs typecheck/lint:arch, blocks `gh pr create` on unwaived criticals |
 
 ## What Are Skills?

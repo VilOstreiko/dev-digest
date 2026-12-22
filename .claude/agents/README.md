@@ -21,13 +21,16 @@ Division of labour: `spec-creator` answers *what and why* (a spec with EARS acce
 
 ## Flow
 
+[`/sdd`](../skills/sdd/SKILL.md) runs this chain: it takes a spec, requirements, designs or a Jira key, stops for the user's decisions, commits locally after each phase and keeps its state in `.claude/plans/<slug>.run.md`, so `/sdd resume <slug>` continues in a new chat. The steps below also work by hand, one agent at a time.
+
 ```
 sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher …] ─▶ user decides ─▶ spec (draft ─▶ approved)
    ─▶ researcher (planning brief) ─▶ implementation-planner ─▶ plan ─▶ user approves, picks execution mode
    ─▶ implementer(s), one per batch ─▶ test-writer ─▶ scripts/verify.sh full
    ─▶ plan-verifier ∥ architecture-reviewer ∥ /code-review ∥ /security-review
-   ─▶ one list of findings ─▶ user picks ─▶ implementer (Fixes) ─▶ [test-writer] ─▶ scripts/verify.sh full
-   ─▶ plan-verifier re-check ─▶ user checks the UI ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
+   ─▶ one list of findings ─▶ user decides on warnings
+   ─▶ up to 3 rounds: implementer (Fixes) ─▶ [test-writer] ─▶ scripts/verify.sh full ─▶ re-check of open findings
+   ─▶ user checks the UI ─▶ doc-writer ─▶ /pr-self-review ─▶ user commits
 ```
 
 0. **Spec.** For a feature that needs a spec, the main session passes the user's sources to `spec-creator`. With research requests (`R1`, `R2`, …) it launches one `researcher` per request in parallel and resumes the same agent (SendMessage) with the reports. It relays the numbered decisions to the user and resumes the agent with the answers; the agent writes the spec as `draft`. When the user approves it, the main session resumes the agent once more to set `Status: approved`.
@@ -38,8 +41,8 @@ sources ─▶ spec-creator ─▶ analysis ─▶ [researcher ∥ researcher �
 5. **Test.** `test-writer` writes the tests from the plan's `Tests:` lines and the ACs, one run per touched package, in parallel. It did not write the code, so it tests what the AC demands. A product defect it finds goes into the fix list.
 6. **Verify once.** The main session runs `./scripts/verify.sh full`. A failure goes back to `implementer` as a fix, or to `test-writer` when the test is wrong, before any review starts.
 7. **Review.** In parallel, in fresh contexts: `plan-verifier` (with the output of `./scripts/verify.sh status`), `architecture-reviewer`, and in the main session the built-in `/code-review` (correctness bugs) and `/security-review`. The two agents do not look for bugs or security problems, and in `/pr-self-review` the `security` skill sees only files no other skill claims, so without these two commands nobody does.
-8. **Fix.** The main session merges all findings into one numbered list without duplicates; the user picks. The accepted ones go to one `implementer` run as `Fixes:` with the plan path; ACs without a test go to `test-writer`. Then `./scripts/verify.sh full` again.
-9. **Re-check.** The main session resumes the same `plan-verifier` with the fixes and the new status; it re-checks only open rows and rows in changed files. Repeat 8–9 until `VERIFIED`. Rows marked `user check` do not block: the user checks the UI personally, from the "For the user to check" list.
+8. **Fix.** The main session merges all findings into one numbered list without duplicates. Blockers and unmet ACs are fixed without asking, the user accepts or declines warnings once, nits are only shown. The accepted ones go to one `implementer` run as `Fixes:` with the plan path; ACs without a test go to `test-writer`. Then `./scripts/verify.sh full` again.
+9. **Re-check.** The main session resumes the same `plan-verifier`, and `architecture-reviewer` when its findings were open, with the fixes and the new status. Both re-check only open rows and what the fix changed, and `architecture-reviewer` reports no new nits. At most three rounds; a finding still open after two goes back to the plan or the spec. Rows marked `user check` do not block: the user checks the UI personally, from the "For the user to check" list.
 10. **Document and close.** `doc-writer` runs after the fixes and before `/pr-self-review`, because any later edit changes the gate fingerprint. The main session records the insight candidates from all reports with the `engineering-insights` skill, runs `/pr-self-review`, and the user commits.
 
 A requirement that turns out wrong during planning, implementation or review goes to `spec-creator` as a revision of the same spec while the feature is not merged; after the user approves it, `implementation-planner` is resumed to amend the plan.

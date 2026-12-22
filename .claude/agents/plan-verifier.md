@@ -68,7 +68,7 @@ Quote each requirement with its plan line number.
 
 After the fixes the main session resumes you with the list of fixes and a new `./scripts/verify.sh status`. Do not repeat the whole verification:
 
-1. Take the rows that were not `met` or `user check`, plus every row whose evidence lies in a file changed since your last report (`git status`, `git diff --stat` and the fix list).
+1. Take the rows that were not `met` or `user check`, plus every row whose evidence lies in a file changed since your last report (the fix commit or range you are given, `git status`, `git diff --stat` and the fix list).
 2. Verify those rows again from the current code, not from the fix report.
 3. Reply in the output format with only those rows in the matrix, and a Summary that counts all rows. The status covers the whole plan.
 
