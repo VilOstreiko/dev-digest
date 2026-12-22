@@ -11,7 +11,7 @@ Read the relevant spec before implementing a feature.
   `SPEC-YYYY-MM-DD-<feature-slug>`. Specs are written by the
   [`spec-creator`](../../.claude/agents/spec-creator.md) agent.
 - Add a line to the index below when you add a spec.
-- When the required behaviour changes, write a new spec that supersedes the old one.
+- When the required behaviour changes after the merge, write a new spec that supersedes the old one.
 - Older specs keep their `<milestone>-<feature>.md` name and layout.
 
 ## Template

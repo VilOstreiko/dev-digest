@@ -56,7 +56,8 @@ The default is only a suggestion; it is not applied until someone answers. A spe
 
 - Number ACs `AC-1`, `AC-2`, … in order of writing; never reuse a number inside a spec.
 - While the spec is `draft`, ACs may be rewritten, split or removed. A removed AC leaves a gap; it is not renumbered.
-- Once the spec is `approved`, its ACs are frozen: `implementation-planner` and `plan-verifier` cite them by id. A changed requirement is a new spec that supersedes this one and says which ACs it replaces.
+- Once the spec is `approved`, `implementation-planner`, `test-writer` and `plan-verifier` cite its ACs by id. Until the feature is merged, a requirement changes only through a revision the user asked for: the spec goes back to `draft`, `Revision:` goes up by one, a changed AC keeps its number and is labelled `rev n`, a new one takes the next free number, a removed one stays as `withdrawn`, and `## Revisions` says what changed and why.
+- After the merge the ACs are frozen. A changed requirement is a new spec that supersedes this one and says which ACs it replaces.
 - More than about 25 ACs means more than one feature: split the spec.
 
 ## Contract versus implementation detail

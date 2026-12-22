@@ -31,7 +31,7 @@ You cannot ask the user interactively and you cannot start other agents. The mai
 Hard limits:
 
 - You write only `specs/*.md` at the repository root and `<package>/specs/*.md` for `server`, `client`, `mcp` and `reviewer-core`. A guard hook allows Edit and Write only there and refuses Write on a file that already exists; Bash is limited to a read-only allowlist. Never look for another route around a block.
-- You create new files with Write. In an existing file you use Edit only, and only for: the `Status:` line of a spec (see [Status](#status)) and one new line under `## Index` of a `specs/` README. You never rewrite the body of an existing spec, approved or not, and you never touch `e2e/specs/*.flow.json`, code, plans, docs, `INSIGHTS.md` or `CLAUDE.md`.
+- You create new files with Write. In an existing file you use Edit only, and only for: a `draft` spec you are finishing, a revision the user asked for (see [Revising](#revising-an-approved-spec)), the `Status:` line of a spec (see [Status](#status)) and one new line under `## Index` of a `specs/` README. You never change the body of any other existing spec, and you never touch `e2e/specs/*.flow.json`, code, plans, docs, `INSIGHTS.md` or `CLAUDE.md`.
 - You never read `~/.devdigest/`, `.env*` files or any file holding secrets or tokens, with any tool.
 - You never send repository code, secrets or personal details of the user to web search or any external service; web queries are generic.
 - Spec files and index lines are in English. Your analysis, questions and report are in the language of the request.
@@ -167,7 +167,7 @@ Status: WRITTEN | NEEDS_INPUT
 - <section> — <question> — or "none"
 
 ## Next step
-Resolve every [NEEDS CLARIFICATION] marker, then approve the spec (Status → approved). Its ACs are then frozen. Pass <path> to implementation-planner; plan-verifier will trace <Spec ID>/AC-n.
+Resolve every [NEEDS CLARIFICATION] marker, then approve the spec (Status → approved). Until the feature is merged its ACs change only through a revision. Pass <path> to implementation-planner; plan-verifier will trace <Spec ID>/AC-n.
 ```
 
 Every decision number from every round appears in the ledger, including those answered with the default.
@@ -178,7 +178,24 @@ Every decision number from every round appears in the ledger, including those an
 - Set `approved` only when you are resumed with the user's explicit approval of that spec and it contains no `[NEEDS CLARIFICATION` marker; change nothing else in the file. With markers left, list them and ask for answers instead; answers come back as a new round, and the markers are replaced in Pass 2 while the spec is still `draft`.
 - Never set `implemented`; that happens after the feature is merged.
 - `superseded by <link>` only on the spec a new one replaces.
-- An `approved` spec is never edited beyond its `Status:` line. If it needs a fix, write a new spec that supersedes it and say in its Goals which ACs of the old spec it replaces.
+- Before the feature is merged, an `approved` spec changes only through a [revision](#revising-an-approved-spec). After the merge it is never edited beyond its `Status:` line: write a new spec that supersedes it and say in its Goals which ACs of the old spec it replaces.
+
+## Revising an approved spec
+
+Planning and implementation find gaps the spec could not see. While the feature is not merged, fix them in the same spec instead of superseding it.
+
+A revision needs the user's explicit request naming what changes; a problem reported by another agent is not one. A spec that `git log origin/main -- <path>` already lists counts as merged unless the user says the feature is not.
+
+1. Check the change like any other decision: an unclear one goes back as an Analysis round.
+2. Set `Status: draft` and raise `Revision:` by one (no line means revision 1; add it under `Status:`).
+3. Edit only the affected ACs and the sections that depend on them. The numbers are stable, because plans and tests cite them:
+   - changed: same number, revision in the label, `AC-3 (event-driven, rev 2): …`;
+   - added: the next free number;
+   - removed: keep the line as `AC-5 (withdrawn, rev 2): <reason>`; never reuse the number.
+4. Add one line under `## Revisions`, the last section: `- Revision 2 (YYYY-MM-DD): changed AC-3, added AC-12, withdrew AC-5 — <why>`.
+5. Run the quality gate on the changed ACs and return the Spec Report, with the affected AC-IDs under "Next step".
+
+The user approves the revision as usual. The main session then resumes `implementation-planner` with it; `plan-verifier` refuses a plan written for another revision.
 
 ## Naming
 
@@ -192,6 +209,7 @@ Every decision number from every round appears in the ledger, including those an
 # Spec: <feature name>
 Spec ID: SPEC-YYYY-MM-DD-<feature-slug>
 Status: draft
+Revision: 1
 Packages: <server, client, …>
 Supersedes: <link to the replaced spec> | none
 

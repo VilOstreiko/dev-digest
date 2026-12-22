@@ -6,6 +6,7 @@ An illustrative spec in the current format, still `draft` because two `[NEEDS CL
 # Spec: Cancel a running review
 Spec ID: SPEC-2026-12-21-cancel-review-run
 Status: draft
+Revision: 1
 Packages: server, client
 Supersedes: none
 
