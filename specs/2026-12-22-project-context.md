@@ -1,7 +1,7 @@
 # Spec: Project Context — documents and attachments
 Spec ID: SPEC-2026-12-22-project-context
 Status: approved
-Revision: 1
+Revision: 2
 Packages: server, client
 Supersedes: none
 
@@ -113,10 +113,11 @@ sequenceDiagram
 ```
 
 ### Contracts
-- `GET /repos/:id/context` → `200` with the list of documents: `path`, `type`, `size` in bytes, `tokens`, `used_by_agents`. The client already calls this address, but the API does not serve it today.
+- `GET /repos/:id/context` → `200` with `{ search_roots, documents }`: `search_roots` is the list of configured search-root folder names (AC-3, AC-11); `documents` is the list of documents, each with `path`, `type`, `size` in bytes, `tokens`, `used_by_agents`.
 - `GET /repos/:id/context/document?path=<path>` → `200` with the same fields and `content`; `404` for a path outside the document list.
 - `GET /agents/:id/context?repo_id=<id>` and `GET /skills/:id/context?repo_id=<id>` → `200` with the attached paths in order, each with `tokens` and a `status` of `ok`, `missing` or `too_large`. The agent response also lists inherited documents with the skill they come from.
 - `PUT /agents/:id/context` and `PUT /skills/:id/context` with `{ repo_id, paths }` → `200` with the saved list. The request replaces the whole ordered list for that repository. A path that is already attached but now missing or too large is accepted; `422` for a newly added path that cannot be attached.
+- All six routes above (`GET /repos/:id/context`, `GET /repos/:id/context/document`, and `GET` and `PUT` of `/agents/:id/context` and `/skills/:id/context`) → `409` with `details.reason = "not_cloned"` while the repository has not been cloned yet (AC-12).
 - Refresh uses the existing `POST /repos/:id/resync` (`202`); the existing `GET /repos/:id/index-state` shows when it has finished.
 - Only paths are stored with an attachment, never document text.
 - SPEC-2026-12-22-project-context-runs relies on the document list, the saved order, the inheritance from enabled skills and the 100 KB limit defined here.
@@ -144,3 +145,6 @@ sequenceDiagram
 
 ## Open questions
 none
+
+## Revisions
+- Revision 2 (2026-12-22): no AC changed; Contracts now give the `{ search_roots, documents }` response of the document list and the `409` `not_cloned` response — to record the implemented behaviour.

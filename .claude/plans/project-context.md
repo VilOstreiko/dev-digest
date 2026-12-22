@@ -1,6 +1,6 @@
 # Implementation Plan: Project Context — documents and attachments
 Status: READY
-Spec: specs/2026-12-22-project-context.md (SPEC-2026-12-22-project-context, revision 1)
+Spec: specs/2026-12-22-project-context.md (SPEC-2026-12-22-project-context, revision 2)
 Slug: project-context
 Execution mode: multi-agent (approved by the user on 2026-12-22) — wave 4 holds two substantial batches with no shared files (page, Context tabs), and the client runs do not carry the server context. Only wave 4 is parallel; single-agent also works.
 
