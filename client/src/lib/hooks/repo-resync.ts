@@ -39,13 +39,6 @@ export function useRepoResync(repoId: string, onFinished: () => void) {
     return () => clearTimeout(timer);
   }, [running]);
 
-  React.useEffect(
-    () => () => {
-      attemptRef.current += 1;
-    },
-    [],
-  );
-
   const start = async () => {
     const attempt = ++attemptRef.current;
     setPhase("starting");

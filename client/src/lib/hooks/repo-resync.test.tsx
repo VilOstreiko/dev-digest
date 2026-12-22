@@ -1,19 +1,26 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRepoResync } from "./repo-resync";
 
 const T1 = "2026-12-22T10:00:00.000Z";
 const T2 = "2026-12-22T11:00:00.000Z";
 const T3 = "2026-12-22T12:00:00.000Z";
 
-function wrap() {
+function wrap({
+  strict = false,
+  onMutationError,
+}: { strict?: boolean; onMutationError?: (error: Error) => void } = {}) {
   const qc = new QueryClient({
+    mutationCache: new MutationCache({ onError: onMutationError }),
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  const Mode = strict ? React.StrictMode : React.Fragment;
   return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    <Mode>
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    </Mode>
   );
 }
 
@@ -93,6 +100,7 @@ function stubResyncServer() {
   const server = {
     updatedAt: T1,
     failGets: false,
+    failPosts: false,
     hold: { GET: false, POST: false },
     held: [] as Array<() => void>,
     gets: 0,
@@ -105,8 +113,9 @@ function stubResyncServer() {
       if (method === "POST") server.posts += 1;
       else server.gets += 1;
       const response = () => {
+        const failed = method === "POST" ? server.failPosts : server.failGets;
+        if (failed) return json({ error: { code: "internal", message: "boom" } }, 500);
         if (method === "POST") return json({ status: "queued" }, 202);
-        if (server.failGets) return json({ error: { code: "internal", message: "boom" } }, 500);
         return json(indexState(server.updatedAt));
       };
       if (!server.hold[method]) return Promise.resolve(response());
@@ -117,10 +126,10 @@ function stubResyncServer() {
   return server;
 }
 
-async function mountResync() {
+async function mountResync(options?: Parameters<typeof wrap>[0]) {
   const server = stubResyncServer();
   const onFinished = vi.fn();
-  const view = renderHook(() => useRepoResync("r1", onFinished), { wrapper: wrap() });
+  const view = renderHook(() => useRepoResync("r1", onFinished), { wrapper: wrap(options) });
   await waitFor(() => expect(view.result.current.isReady).toBe(true));
   vi.useFakeTimers();
   const click = async () => {
@@ -214,15 +223,57 @@ describe("useRepoResync limits", () => {
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
 
-  it("sends no resync when the page is left before the index-state read answers", async () => {
-    const { server, unmount, click, release } = await mountResync();
+  it.each([
+    { read: "succeeds", request: "is accepted", failGets: false, failPosts: false, reported: 0 },
+    { read: "fails", request: "fails", failGets: true, failPosts: true, reported: 1 },
+  ])(
+    "still sends one resync when the page is left and the index-state read then $read and the request $request",
+    async ({ failGets, failPosts, reported }) => {
+      const onMutationError = vi.fn();
+      const { result, server, onFinished, unmount, click, release } = await mountResync({
+        onMutationError,
+      });
+
+      server.hold.GET = true;
+      await click();
+      expect(result.current.phase).toBe("starting");
+      expect(server.posts).toBe(0);
+      unmount();
+
+      server.failGets = failGets;
+      server.failPosts = failPosts;
+      await release(0);
+      server.updatedAt = T2;
+      await advance(4_600);
+
+      expect(server.posts).toBe(1);
+      expect(onMutationError).toHaveBeenCalledTimes(reported);
+      expect(onFinished).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends no resync when the read answers after the timeout and the page is left", async () => {
+    const { result, server, unmount, click, release } = await mountResync();
 
     server.hold.GET = true;
     await click();
-    expect(server.held).toHaveLength(1);
+    await advance(120_000);
+    expect(result.current.phase).toBe("timeout");
     unmount();
     await release(0);
 
     expect(server.posts).toBe(0);
+  });
+
+  it("sends one resync per click and still times out under StrictMode", async () => {
+    const { result, server, click } = await mountResync({ strict: true });
+
+    await click();
+    expect(server.posts).toBe(1);
+    expect(result.current.phase).toBe("pending");
+
+    await advance(120_000);
+    expect(result.current.phase).toBe("timeout");
+    expect(server.posts).toBe(1);
   });
 });
