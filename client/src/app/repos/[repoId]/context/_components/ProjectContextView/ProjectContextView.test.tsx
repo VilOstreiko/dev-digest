@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../../messages/en/context.json";
+import { ToastProvider } from "@/lib/toast";
 import { renderWithProviders } from "@/test/render";
 import { ProjectContextView } from "./ProjectContextView";
 
@@ -63,6 +66,21 @@ function stubServer(initial: { documents?: unknown[]; roots?: string[]; cloned?:
 }
 
 const renderView = () => renderWithProviders(<ProjectContextView repoId="r1" />, { context: messages });
+
+function renderLeavable() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } },
+  });
+  const tree = (open: boolean) => (
+    <QueryClientProvider client={qc}>
+      <NextIntlClientProvider locale="en" messages={{ context: messages }}>
+        <ToastProvider>{open ? <ProjectContextView repoId="r1" /> : null}</ToastProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  const view = render(tree(true));
+  return { leave: () => view.rerender(tree(false)), comeBack: () => view.rerender(tree(true)) };
+}
 
 const rows = () => within(screen.getByRole("list", { name: "Documents" })).getAllByRole("button");
 
@@ -170,6 +188,61 @@ describe("ProjectContextView", () => {
     expect(screen.getByText("2 documents")).toBeInTheDocument();
     expect(within(rows()[0]!).getByTitle("docs/specs/api.md")).toBeInTheDocument();
     expect(within(rows()[1]!).getByTitle("insights/outage.md")).toBeInTheDocument();
+  });
+
+  it("shows a refresh still running to a returning user and then the new list", async () => {
+    const server = stubServer();
+    const page = renderLeavable();
+    await screen.findByText("2 documents");
+    const button = await refreshButton();
+    vi.useFakeTimers();
+
+    fireEvent.click(button);
+    await advance(10);
+    page.leave();
+    expect(screen.queryByRole("button", { name: "Refresh documents" })).not.toBeInTheDocument();
+    await advance(2_000);
+    page.comeBack();
+    await advance(10);
+
+    expect(screen.getByText("Refreshing…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh documents" })).toBeDisabled();
+    expect(screen.getByText("2 documents")).toBeInTheDocument();
+
+    server.documents = [NEW_DOC, API_DOC, OUTAGE_DOC];
+    server.updatedAt = "2026-12-22T10:00:05.000Z";
+    await advance(2_000);
+
+    expect(screen.getByText("3 documents")).toBeInTheDocument();
+    expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
+    expect(server.resyncs).toBe(1);
+  });
+
+  it.each([
+    { after: "10 s", away: 10_000 },
+    { after: "121 s", away: 121_000 },
+  ])("shows the new list to a user who returns $after after leaving a refresh that then finished", async ({ away }) => {
+    const server = stubServer();
+    const page = renderLeavable();
+    await screen.findByText("2 documents");
+    const button = await refreshButton();
+    vi.useFakeTimers();
+
+    fireEvent.click(button);
+    await advance(10);
+    page.leave();
+    server.documents = [NEW_DOC, API_DOC, OUTAGE_DOC];
+    server.updatedAt = "2026-12-22T10:00:05.000Z";
+    await advance(away);
+    page.comeBack();
+    await advance(10);
+
+    expect(screen.getByText("3 documents")).toBeInTheDocument();
+    expect(within(rows()[0]!).getByTitle("docs/new-guide.md")).toBeInTheDocument();
+    expect(
+      screen.queryByText("The refresh did not complete. The list shows the previous state."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
   });
 
   it("names the configured root folders when there are no documents", async () => {

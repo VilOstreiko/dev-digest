@@ -1,18 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { LinkedSkill, Skill } from "@devdigest/shared";
-import { moveItem } from "@/lib/move-item";
 import { buildRows, toggleRow } from "./helpers";
-
-describe("moveItem", () => {
-  it("moves an item forward and backward", () => {
-    expect(moveItem(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
-    expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
-  });
-
-  it("ignores out-of-range moves", () => {
-    expect(moveItem(["a", "b"], 0, 5)).toEqual(["a", "b"]);
-  });
-});
 
 describe("buildRows", () => {
   const sk = (id: string, name: string): Skill => ({

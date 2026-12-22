@@ -31,7 +31,11 @@ vi.mock("@/lib/hooks/repo-intel", () => ({
     state.polling.push(poll);
     return { ...state.status, refetch: async () => state.status };
   },
-  useResyncRepoIntel: () => ({ mutate, isPending: false }),
+  useResyncRepoIntel: () => ({
+    mutateAsync: () =>
+      new Promise((onSuccess, onError) => mutate(undefined, { onSuccess, onError })),
+    isPending: false,
+  }),
 }));
 
 let client: QueryClient;

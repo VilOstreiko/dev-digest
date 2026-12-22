@@ -277,28 +277,40 @@ d('project context (Testcontainers pg)', () => {
     const disabledAgent = await createAgent(false);
     const disabledLink = await createAgent();
     const skill = await createSkill();
+    const usedBy = async () => {
+      const list = (await app.inject({ url: `/repos/${repo.id}/context` })).json();
+      return Object.fromEntries(
+        list.documents.map((doc: { path: string; used_by_agents: number }) => [
+          doc.path,
+          doc.used_by_agents,
+        ]),
+      );
+    };
+    const usedByInDocument = async () =>
+      (await app.inject({ url: `/repos/${repo.id}/context/document?path=specs%2Falpha.md` })).json()
+        .used_by_agents;
+
     await put('skills', skill, repo.id, ['specs/alpha.md']);
     await put('agents', both, repo.id, ['specs/alpha.md']);
-    await put('agents', disabledAgent, repo.id, ['specs/alpha.md']);
-    await put('agents', inheritsOnly, other.id, ['docs/guide.md']);
     await linkSkills(both, [{ skill_id: skill, enabled: true }]);
     await linkSkills(inheritsOnly, [{ skill_id: skill, enabled: true }]);
+
+    expect((await usedBy())['specs/alpha.md']).toBe(2);
+    expect(await usedByInDocument()).toBe(2);
+
+    await put('agents', disabledAgent, repo.id, ['specs/alpha.md']);
+    await put('agents', inheritsOnly, other.id, ['docs/guide.md']);
     await linkSkills(disabledLink, [{ skill_id: skill, enabled: false }]);
 
-    const list = (await app.inject({ url: `/repos/${repo.id}/context` })).json();
-    const used = Object.fromEntries(
-      list.documents.map((doc: { path: string; used_by_agents: number }) => [
-        doc.path,
-        doc.used_by_agents,
-      ]),
-    );
-
+    const used = await usedBy();
     expect(used['specs/alpha.md']).toBe(3);
     expect(used['docs/guide.md']).toBe(0);
-    const one = await app.inject({
-      url: `/repos/${repo.id}/context/document?path=specs%2Falpha.md`,
-    });
-    expect(one.json().used_by_agents).toBe(3);
+    expect(await usedByInDocument()).toBe(3);
+
+    await app.inject({ method: 'PUT', url: `/skills/${skill}`, payload: { enabled: false } });
+
+    expect((await usedBy())['specs/alpha.md']).toBe(2);
+    expect(await usedByInDocument()).toBe(2);
   });
 
   it('refuses a newly added unlisted or large path with 422 and keeps the saved list', async () => {

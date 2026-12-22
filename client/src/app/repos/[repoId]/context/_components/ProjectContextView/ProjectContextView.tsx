@@ -22,7 +22,7 @@ export function ProjectContextView({ repoId }: { repoId: string }) {
     setRefreshed(true);
     qc.invalidateQueries({ queryKey: contextKeys.all });
   }, [qc]);
-  const resync = useRepoResync(repoId, onFinished);
+  const resync = useRepoResync(repoId, onFinished, contextKeys.all);
 
   if (isRepoNotCloned(error)) {
     return (

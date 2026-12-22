@@ -101,6 +101,7 @@ function stubResyncServer() {
     updatedAt: T1,
     failGets: false,
     failPosts: false,
+    repoUpdatedAt: {} as Record<string, string>,
     hold: { GET: false, POST: false },
     held: [] as Array<() => void>,
     gets: 0,
@@ -108,15 +109,16 @@ function stubResyncServer() {
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn((_url: string, init?: RequestInit) => {
+    vi.fn((url: string, init?: RequestInit) => {
       const method = init?.method === "POST" ? "POST" : "GET";
+      const repoId = new URL(url).pathname.split("/")[2]!;
       if (method === "POST") server.posts += 1;
       else server.gets += 1;
       const response = () => {
         const failed = method === "POST" ? server.failPosts : server.failGets;
         if (failed) return json({ error: { code: "internal", message: "boom" } }, 500);
         if (method === "POST") return json({ status: "queued" }, 202);
-        return json(indexState(server.updatedAt));
+        return json(indexState(server.repoUpdatedAt[repoId] ?? server.updatedAt));
       };
       if (!server.hold[method]) return Promise.resolve(response());
       server.hold[method] = false;
@@ -274,6 +276,116 @@ describe("useRepoResync limits", () => {
 
     await advance(120_000);
     expect(result.current.phase).toBe("timeout");
+    expect(server.posts).toBe(1);
+  });
+});
+
+function sharedClientPages(options?: Parameters<typeof wrap>[0]) {
+  const server = stubResyncServer();
+  const wrapper = wrap(options);
+  const open = async (repoId = "r1") => {
+    const onFinished = vi.fn();
+    const view = renderHook(() => useRepoResync(repoId, onFinished), { wrapper });
+    if (vi.isFakeTimers()) await advance(0);
+    else await waitFor(() => expect(view.result.current.isReady).toBe(true));
+    const click = async () => {
+      act(() => {
+        void view.result.current.start();
+      });
+      await advance(0);
+    };
+    return { ...view, onFinished, click };
+  };
+  const release = async (index: number) => {
+    await act(async () => server.held[index]!());
+    await advance(0);
+  };
+  return { server, open, release };
+}
+
+describe("useRepoResync across pages of one client", () => {
+  it("sends no resync when the page was left and the read answers only after 120 s", async () => {
+    const { server, open, release } = sharedClientPages();
+    const page = await open();
+    vi.useFakeTimers();
+
+    server.hold.GET = true;
+    await page.click();
+    expect(server.held).toHaveLength(1);
+    page.unmount();
+    await advance(120_000);
+    await release(0);
+
+    expect(server.posts).toBe(0);
+  });
+
+  it("keeps one running attempt per repository and accepts a new one once it has ended", async () => {
+    const { server, open, release } = sharedClientPages();
+    const first = await open();
+    vi.useFakeTimers();
+
+    server.hold.GET = true;
+    await first.click();
+    const second = await open();
+    await second.click();
+    await release(0);
+    expect(server.posts).toBe(1);
+
+    first.unmount();
+    second.unmount();
+    const returned = await open();
+    expect(returned.result.current.phase).toBe("pending");
+    await returned.click();
+    expect(server.posts).toBe(1);
+
+    server.updatedAt = T2;
+    await advance(1_600);
+    expect(returned.result.current.phase).toBe("idle");
+    await returned.click();
+    expect(server.posts).toBe(2);
+    expect(returned.result.current.phase).toBe("pending");
+  });
+
+  it("keeps the attempts of two repositories apart", async () => {
+    const { server, open } = sharedClientPages();
+    server.repoUpdatedAt = { r1: T1, r2: T1 };
+    const one = await open("r1");
+    const two = await open("r2");
+    vi.useFakeTimers();
+
+    await one.click();
+    expect(one.result.current.phase).toBe("pending");
+    expect(two.result.current.phase).toBe("idle");
+    await two.click();
+    expect(server.posts).toBe(2);
+
+    server.repoUpdatedAt.r2 = T2;
+    await advance(1_600);
+    expect(two.result.current.phase).toBe("idle");
+    expect(two.onFinished).toHaveBeenCalledTimes(1);
+    expect(one.result.current.phase).toBe("pending");
+    expect(one.onFinished).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "without StrictMode", strict: false },
+    { mode: "under StrictMode", strict: true },
+  ])("stops reading the index state 120 s after the click when no page is open, $mode", async ({ strict }) => {
+    const { server, open } = sharedClientPages({ strict });
+    const page = await open();
+    vi.useFakeTimers();
+
+    await page.click();
+    expect(page.result.current.phase).toBe("pending");
+    page.unmount();
+    const atLeave = server.gets;
+    await advance(4_600);
+    expect(server.gets).toBeGreaterThan(atLeave);
+
+    await advance(120_000);
+    const atLimit = server.gets;
+    await advance(10_000);
+    expect(server.gets).toBe(atLimit);
     expect(server.posts).toBe(1);
   });
 });
