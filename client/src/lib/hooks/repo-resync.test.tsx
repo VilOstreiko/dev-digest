@@ -1,7 +1,8 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { contextKeys, useContextDocuments } from "./project-context";
 import { useRepoResync } from "./repo-resync";
 
 const T1 = "2026-12-22T10:00:00.000Z";
@@ -9,18 +10,20 @@ const T2 = "2026-12-22T11:00:00.000Z";
 const T3 = "2026-12-22T12:00:00.000Z";
 
 function wrap({
-  strict = false,
   onMutationError,
-}: { strict?: boolean; onMutationError?: (error: Error) => void } = {}) {
+  onQueryError,
+}: {
+  strict?: boolean;
+  onMutationError?: (error: Error) => void;
+  onQueryError?: (error: Error) => void;
+} = {}) {
   const qc = new QueryClient({
+    queryCache: new QueryCache({ onError: onQueryError }),
     mutationCache: new MutationCache({ onError: onMutationError }),
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const Mode = strict ? React.StrictMode : React.Fragment;
   return ({ children }: { children: React.ReactNode }) => (
-    <Mode>
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    </Mode>
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
 }
 
@@ -101,6 +104,9 @@ function stubResyncServer() {
     updatedAt: T1,
     failGets: false,
     failPosts: false,
+    offline: false,
+    degraded: false,
+    documents: ["specs/old.md"],
     repoUpdatedAt: {} as Record<string, string>,
     hold: { GET: false, POST: false },
     held: [] as Array<() => void>,
@@ -112,14 +118,22 @@ function stubResyncServer() {
     vi.fn((url: string, init?: RequestInit) => {
       const method = init?.method === "POST" ? "POST" : "GET";
       const repoId = new URL(url).pathname.split("/")[2]!;
+      if (new URL(url).pathname.endsWith("/context")) {
+        return Promise.resolve(
+          json({ search_roots: ["specs"], documents: server.documents.map((path) => ({ path })) }),
+        );
+      }
       if (method === "POST") server.posts += 1;
       else server.gets += 1;
       const response = () => {
         const failed = method === "POST" ? server.failPosts : server.failGets;
         if (failed) return json({ error: { code: "internal", message: "boom" } }, 500);
-        if (method === "POST") return json({ status: "queued" }, 202);
+        if (method === "POST") {
+          return json({ status: "queued", degraded: server.degraded }, 202);
+        }
         return json(indexState(server.repoUpdatedAt[repoId] ?? server.updatedAt));
       };
+      if (server.offline && method === "GET") return Promise.reject(new TypeError("Failed to fetch"));
       if (!server.hold[method]) return Promise.resolve(response());
       server.hold[method] = false;
       return new Promise<Response>((resolve) => server.held.push(() => resolve(response())));
@@ -131,7 +145,10 @@ function stubResyncServer() {
 async function mountResync(options?: Parameters<typeof wrap>[0]) {
   const server = stubResyncServer();
   const onFinished = vi.fn();
-  const view = renderHook(() => useRepoResync("r1", onFinished), { wrapper: wrap(options) });
+  const view = renderHook(() => useRepoResync("r1", onFinished), {
+    wrapper: wrap(options),
+    reactStrictMode: options?.strict,
+  });
   await waitFor(() => expect(view.result.current.isReady).toBe(true));
   vi.useFakeTimers();
   const click = async () => {
@@ -283,9 +300,12 @@ describe("useRepoResync limits", () => {
 function sharedClientPages(options?: Parameters<typeof wrap>[0]) {
   const server = stubResyncServer();
   const wrapper = wrap(options);
-  const open = async (repoId = "r1") => {
+  const open = async (repoId = "r1", staleKey?: readonly unknown[]) => {
     const onFinished = vi.fn();
-    const view = renderHook(() => useRepoResync(repoId, onFinished), { wrapper });
+    const view = renderHook(() => useRepoResync(repoId, onFinished, staleKey), {
+      wrapper,
+      reactStrictMode: options?.strict,
+    });
     if (vi.isFakeTimers()) await advance(0);
     else await waitFor(() => expect(view.result.current.isReady).toBe(true));
     const click = async () => {
@@ -300,7 +320,7 @@ function sharedClientPages(options?: Parameters<typeof wrap>[0]) {
     await act(async () => server.held[index]!());
     await advance(0);
   };
-  return { server, open, release };
+  return { server, open, release, wrapper };
 }
 
 describe("useRepoResync across pages of one client", () => {
@@ -387,5 +407,141 @@ describe("useRepoResync across pages of one client", () => {
     await advance(10_000);
     expect(server.gets).toBe(atLimit);
     expect(server.posts).toBe(1);
+  });
+});
+
+const BLAST_KEY = ["blast-radius", "pr1"] as const;
+
+type ResyncServer = ReturnType<typeof stubResyncServer>;
+
+const endings = [
+  { outcome: "timeout", respond: null },
+  { outcome: "failed", respond: (server: ResyncServer) => (server.failPosts = true) },
+  { outcome: "unavailable", respond: (server: ResyncServer) => (server.degraded = true) },
+].flatMap((ending) => [
+  { ...ending, mode: "without StrictMode", strict: false },
+  { ...ending, mode: "under StrictMode", strict: true },
+]);
+
+describe("useRepoResync ended attempts", () => {
+  it.each(endings)(
+    "shows a $outcome attempt only to the consumer that started it, and only once, $mode",
+    async ({ outcome, respond, strict }) => {
+      const { server, open, release } = sharedClientPages({ strict });
+      const other = await open("r1", contextKeys.all);
+      let starter = await open("r1", BLAST_KEY);
+      vi.useFakeTimers();
+      const startHeld = async () => {
+        server.failPosts = false;
+        server.degraded = false;
+        server.hold.POST = true;
+        await starter.click();
+      };
+      const end = async () => {
+        if (!respond) return advance(120_000);
+        respond(server);
+        await release(server.held.length - 1);
+      };
+      const leave = async () => {
+        starter.unmount();
+        await advance(0);
+      };
+
+      await startHeld();
+      await end();
+      expect(starter.result.current.phase).toBe(outcome);
+      expect(other.result.current.phase).toBe("idle");
+      await leave();
+      starter = await open("r1", BLAST_KEY);
+      expect(starter.result.current.phase).toBe("idle");
+
+      await startHeld();
+      await leave();
+      await end();
+      expect(other.result.current.phase).toBe("idle");
+      starter = await open("r1", BLAST_KEY);
+      expect(starter.result.current.phase).toBe(outcome);
+      await leave();
+      starter = await open("r1", BLAST_KEY);
+      expect(starter.result.current.phase).toBe("idle");
+    },
+  );
+
+  it("keeps a consumer with another stale key busy while the attempt runs and sends no second resync", async () => {
+    const { server, open, release } = sharedClientPages();
+    const card = await open("r1", BLAST_KEY);
+    const page = await open("r1", contextKeys.all);
+    vi.useFakeTimers();
+
+    server.hold.GET = true;
+    await card.click();
+    expect(page.result.current.isStarting).toBe(true);
+    await page.click();
+    await release(0);
+
+    expect(page.result.current.phase).toBe("pending");
+    await page.click();
+    expect(server.posts).toBe(1);
+  });
+});
+
+describe("useRepoResync with no page open", () => {
+  it("refreshes a document list that is mounted when the refresh finishes", async () => {
+    const { server, open, wrapper } = sharedClientPages();
+    const page = await open("r1", contextKeys.all);
+    vi.useFakeTimers();
+    await page.click();
+    page.unmount();
+
+    const tab = renderHook(() => useContextDocuments("r1"), { wrapper });
+    await advance(0);
+    const paths = () => tab.result.current.data?.documents.map((d) => d.path);
+    expect(paths()).toEqual(["specs/old.md"]);
+
+    server.documents = ["specs/new.md"];
+    server.updatedAt = T2;
+    await advance(1_600);
+
+    expect(paths()).toEqual(["specs/new.md"]);
+  });
+
+  it.each([
+    { failure: "a 500", set: (server: ResyncServer, on: boolean) => (server.failGets = on) },
+    { failure: "a network error", set: (server: ResyncServer, on: boolean) => (server.offline = on) },
+  ])("keeps reading without reporting after $failure, until a good read or 120 s", async ({ set }) => {
+    const onQueryError = vi.fn();
+    const { server, open } = sharedClientPages({ onQueryError });
+    let page = await open();
+    vi.useFakeTimers();
+
+    await page.click();
+    set(server, true);
+    await advance(1_600);
+    expect(onQueryError).toHaveBeenCalled();
+
+    page.unmount();
+    onQueryError.mockClear();
+    const atLeave = server.gets;
+    await advance(4_600);
+    expect(server.gets).toBeGreaterThan(atLeave + 1);
+
+    set(server, false);
+    server.updatedAt = T2;
+    await advance(1_600);
+    const atFinish = server.gets;
+    await advance(10_000);
+    expect(server.gets).toBe(atFinish);
+
+    page = await open();
+    expect(page.result.current.phase).toBe("idle");
+    await page.click();
+    expect(server.posts).toBe(2);
+    set(server, true);
+    page.unmount();
+    await advance(120_000);
+    const atLimit = server.gets;
+    await advance(10_000);
+    expect(server.gets).toBe(atLimit);
+    expect(onQueryError).not.toHaveBeenCalled();
   });
 });

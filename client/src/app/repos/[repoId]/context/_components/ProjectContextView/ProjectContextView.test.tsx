@@ -35,6 +35,7 @@ function stubServer(initial: { documents?: unknown[]; roots?: string[]; cloned?:
     updatedAt: "2026-12-22T10:00:00.000Z",
     resyncs: 0,
     resyncFails: false,
+    lists: 0,
   };
   vi.stubGlobal(
     "fetch",
@@ -55,6 +56,7 @@ function stubServer(initial: { documents?: unknown[]; roots?: string[]; cloned?:
         );
       }
       if (url.pathname === "/repos/r1/context") {
+        server.lists += 1;
         return json({ search_roots: server.roots, documents: server.documents });
       }
       const path = url.searchParams.get("path")!;
@@ -137,12 +139,15 @@ describe("ProjectContextView", () => {
 
     server.documents = [NEW_DOC, API_DOC, OUTAGE_DOC];
     server.updatedAt = "2026-12-22T10:00:05.000Z";
+    const listsBefore = server.lists;
     await advance(2_000);
 
     expect(screen.getByText("3 documents")).toBeInTheDocument();
     expect(within(rows()[0]!).getByTitle("docs/new-guide.md")).toBeInTheDocument();
     expect(screen.getByText("Documents refreshed.")).toBeInTheDocument();
     expect(screen.queryByText("Refreshing…")).not.toBeInTheDocument();
+    await advance(5_000);
+    expect(server.lists - listsBefore).toBe(1);
   });
 
   it("says after 120 seconds that the refresh did not complete and keeps the previous list", async () => {

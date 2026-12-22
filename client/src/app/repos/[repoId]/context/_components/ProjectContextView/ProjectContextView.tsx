@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Button, EmptyState, ErrorState, SectionLabel, Skeleton } from "@devdigest/ui";
 import { contextKeys, isRepoNotCloned, useContextDocuments } from "@/lib/hooks/project-context";
@@ -13,15 +12,11 @@ import { s } from "./styles";
 
 export function ProjectContextView({ repoId }: { repoId: string }) {
   const t = useTranslations("context");
-  const qc = useQueryClient();
   const { data, error, isFetching, refetch } = useContextDocuments(repoId);
   const [chosenPath, setChosenPath] = React.useState<string | null>(null);
   const [refreshed, setRefreshed] = React.useState(false);
 
-  const onFinished = React.useCallback(() => {
-    setRefreshed(true);
-    qc.invalidateQueries({ queryKey: contextKeys.all });
-  }, [qc]);
+  const onFinished = React.useCallback(() => setRefreshed(true), []);
   const resync = useRepoResync(repoId, onFinished, contextKeys.all);
 
   if (isRepoNotCloned(error)) {
