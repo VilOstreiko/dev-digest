@@ -49,7 +49,7 @@ The chain covers `client/`, `server/` and `reviewer-core/`. When the feature als
 2. `NEEDS_RESEARCH`: one `researcher` per request, in parallel, then resume it with the reports.
 3. ⏸ `NEEDS_INPUT`: relay the numbered decisions with their defaults; resume it with the answers. Repeat until it has no blocking question.
 4. `READY_TO_WRITE`: nothing is written yet. ⏸ relay the remaining non-blocking decisions, if any, then resume it to write the spec.
-5. ⏸ When the written spec has `[NEEDS CLARIFICATION]` markers, get an answer for each first; it cannot be approved with one left. Then show the spec path and the ACs in one line each, and ask for approval. Changes go back to `spec-creator`; after the approval resume it to set `Status: approved`.
+5. ⏸ When the written spec has `[NEEDS CLARIFICATION]` markers, get an answer for each first; it cannot be approved with one left. Then show the spec path and the ACs in one line each, and ask for approval. Changes go back to `spec-creator`; after the approval set `Status: approved` yourself and edit nothing else in the spec.
 
 ## Phase 2 — Plan
 
@@ -63,7 +63,7 @@ The chain covers `client/`, `server/` and `reviewer-core/`. When the feature als
    - `NEEDS_CLARIFICATION`: ⏸ relay the questions, resume it.
    - `BLOCKED`: ⏸ show the spec problems and go back to Phase 1 with what the user decides.
 4. Save the plan verbatim to `.claude/plans/<slug>.md`.
-5. ⏸ Show the goal, the steps in one line each, the waves, the recommended execution mode with its reason, the ACs marked `Proof: user`, the open questions and the `proposed` recommendations. Ask for approval. The recommended mode counts as accepted unless the user changes it. An accepted `proposed` recommendation goes back to the planner first.
+5. ⏸ Show the goal, the steps in one line each, the waves, the recommended execution mode with its reason, the ACs marked `Proof: user`, the open questions, the `proposed` recommendations and every `applied` one that changes a contract, route, schema or existing behaviour. Ask for approval. The recommended mode counts as accepted unless the user changes it. An accepted `proposed` recommendation goes back to the planner first.
 6. Write the answers, the `Execution mode:` line and `Status: READY` into the plan. Commit the plan with everything `spec-creator` changed (the spec, the `specs/` README index, a superseded spec), so that the tree is clean for Phase 3: `docs(<scope>): add spec and plan for <feature>`.
 7. ⏸ Recommend a new chat, because everything the implementation needs is now in files. Print `/sdd resume <slug>` on its own line and say that "continue" goes on here.
 
@@ -111,7 +111,7 @@ With no blocker and no warning, go to Phase 6 without a stop.
 
 At most **three rounds**. The scope is the accepted rows; the user is not asked again inside the loop. One round:
 
-1. Run one `implementer` with the plan path and `Fixes:`, one line per open accepted row: ID, source, `path:line`, what must change.
+1. Run one `implementer` with the plan path and `Fixes:`, one line per open accepted row: ID, source, `path:line`, what must change. Name the ACs the fix touches and state the required result, not the solution. Check it against those ACs for every consumer of the code before you send it.
 2. Run `test-writer` for ACs without a test and for fixes that change behaviour. A code-review bug gets a test that would have caught it.
 3. Run `./scripts/verify.sh full <packages>`. A failure caused by the round goes back to `implementer` once, inside the same round. If it still fails, add it to the ledger as an accepted `blocker` with source `verify.sh`.
 4. Commit: `fix(<scope>): address review findings, round <n>`. This commit is the round's diff.
@@ -126,6 +126,7 @@ Leave the loop when no accepted row is open, `verify.sh` passes, and `plan-verif
 Stop early, ⏸, when:
 
 - the same row is still open after two rounds: it is probably not a coding problem;
+- two rounds in a row opened a finding in the same file: the design is missing, not a fix. Recommend a table of states and expected behaviour from `implementation-planner`, approved by the user, before the next round;
 - a round opens as many rows as it closes, twice in a row;
 - an agent returns `BLOCKED` and no route below resolves it without the user;
 - three rounds are over and rows are still open.

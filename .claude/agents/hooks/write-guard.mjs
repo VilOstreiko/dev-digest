@@ -51,6 +51,8 @@ const ALLOWED_PATHS = {
   ],
 };
 
+const SCRATCHPAD = /^\/private\/tmp\/claude-\d+\//;
+
 function block(reason) {
   process.stderr.write(`${profile}: blocked by write-guard — ${reason}. Report it in your report instead.\n`);
   process.exit(2);
@@ -77,6 +79,7 @@ function checkBash(command) {
 
 function checkFile(toolName, filePath) {
   const path = repoPath(filePath);
+  if (profile === "test-writer" && SCRATCHPAD.test(resolve(projectRoot(), path))) return;
   for (const [pattern, reason] of PROTECTED_PATHS) {
     if (pattern.test(path)) block(reason);
   }

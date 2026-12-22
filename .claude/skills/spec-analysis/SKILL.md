@@ -53,6 +53,7 @@ How the product reports success, progress and failure.
 
 - pending, success and failure after every action; nothing silent;
 - progress for long work (review runs, indexing) and how it ends;
+- an action that keeps running after the user leaves the page: what a returning page, another page and a timeout show, and what a second click does;
 - error messages that say what happened and what to do next;
 - cost or usage shown for paid actions.
 
@@ -72,6 +73,8 @@ How the product reports success, progress and failure.
 ## Placement
 
 Count the packages whose observable behaviour or contract changes. A package that only passes data through unchanged does not count; a thin wrapper that exposes the feature (for example a new MCP tool over an existing API) does.
+
+Estimate the number of ACs as well. Above about 25, propose the split as a numbered decision in this analysis, not after the spec is written.
 
 ## Turning findings into decisions
 
