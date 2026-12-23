@@ -68,5 +68,8 @@ export const prBrief = pgTable('pr_brief', {
   prId: uuid('pr_id')
     .primaryKey()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
-  json: jsonb('json').notNull(),
+  json: jsonb('json'),
+  headSha: text('head_sha'),
+  generatedAt: timestamp('generated_at', { withTimezone: true }),
+  error: jsonb('error'),
 });

@@ -108,6 +108,13 @@ export const s = {
     fontSize: 12,
     color: "var(--text-muted)",
   } satisfies CSSProperties,
+  footerSlot: {
+    marginTop: 18,
+    paddingTop: 18,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: "var(--border)",
+  } satisfies CSSProperties,
   stateBody: {
     display: "flex",
     alignItems: "center",

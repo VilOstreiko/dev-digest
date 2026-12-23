@@ -8,6 +8,7 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { toJsonSchema, parseWithRepair } from './structured.js';
+import { LlmTransportError, sendWithRetries } from './transport.js';
 
 /**
  * The single OpenAI-compatible structured provider, owned by the engine because
@@ -39,6 +40,7 @@ export interface OpenRouterProviderOptions {
 export class OpenRouterProvider implements LLMProvider {
   readonly id: 'openai' | 'openrouter';
   private client: OpenAI;
+  private singleCallClient: OpenAI;
   private baseURL: string;
   private apiKey: string;
   private estimateCost?: OpenRouterProviderOptions['estimateCost'];
@@ -48,12 +50,14 @@ export class OpenRouterProvider implements LLMProvider {
     this.apiKey = apiKey;
     this.baseURL = opts.baseURL ?? 'https://openrouter.ai/api/v1';
     this.estimateCost = opts.estimateCost;
-    this.client = new OpenAI({
+    const clientOptions = {
       apiKey,
       baseURL: this.baseURL,
       timeout: opts.timeoutMs ?? 90_000,
       maxRetries: opts.maxRetries ?? 2,
-    });
+    };
+    this.client = new OpenAI(clientOptions);
+    this.singleCallClient = new OpenAI({ ...clientOptions, fetch: globalThis.fetch });
   }
 
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
@@ -64,9 +68,10 @@ export class OpenRouterProvider implements LLMProvider {
     let tokensOut = 0;
     let costFromApi: number | null = null;
     let lastRaw = '';
+    let sent = 0;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await this.client.chat.completions.create({
+      const body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
         model: req.model,
         messages,
         temperature: req.temperature ?? 0,
@@ -81,7 +86,16 @@ export class OpenRouterProvider implements LLMProvider {
         // OpenRouter usage accounting — ask it to return the REAL generation
         // cost (USD) in `usage.cost`, instead of estimating from a price book.
         ...(this.id === 'openrouter' ? { usage: { include: true } } : {}),
-      });
+      };
+      const res =
+        req.transportRetries === undefined
+          ? await this.client.chat.completions.create(body)
+          : await sendWithRetries(() => this.sendOnce(body, req), {
+              retries: req.transportRetries,
+              signal: req.signal,
+              onAttempt: () => req.onAttempt?.(++sent),
+              isConnectionError: (err) => err instanceof OpenAI.APIConnectionError,
+            });
 
       // OpenRouter can return HTTP 200 with no `choices` (an upstream provider
       // error / moderation / free-tier limit in the body) — surface it.
@@ -96,6 +110,16 @@ export class OpenRouterProvider implements LLMProvider {
       // `usage.cost` is an OpenRouter extension (USD), absent from the OpenAI SDK type.
       const apiCost = (res.usage as { cost?: number } | null | undefined)?.cost;
       if (typeof apiCost === 'number') costFromApi = (costFromApi ?? 0) + apiCost;
+      const answerIn = res.usage?.prompt_tokens ?? 0;
+      const answerOut = res.usage?.completion_tokens ?? 0;
+      req.onUsage?.({
+        tokensIn: answerIn,
+        tokensOut: answerOut,
+        costUsd:
+          typeof apiCost === 'number'
+            ? apiCost
+            : (this.estimateCost?.(req.model, answerIn, answerOut) ?? null),
+      });
 
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
@@ -113,6 +137,33 @@ export class OpenRouterProvider implements LLMProvider {
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }
     throw new Error(`OpenRouter structured output failed schema validation for ${req.schemaName}`);
+  }
+
+  private async sendOnce<T>(
+    body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
+    req: StructuredRequest<T>,
+  ): Promise<OpenAI.Chat.ChatCompletion> {
+    let res: OpenAI.Chat.ChatCompletion;
+    try {
+      res = await this.singleCallClient.chat.completions.create(body, {
+        maxRetries: 0,
+        ...(req.timeoutMs ? { timeout: req.timeoutMs } : {}),
+        signal: req.signal,
+      });
+    } catch (err) {
+      if (err instanceof OpenAI.APIConnectionTimeoutError) {
+        throw new LlmTransportError('network', err.message, { cause: err });
+      }
+      throw err;
+    }
+    if (res.choices?.[0]) return res;
+    const failure = (res as unknown as { error?: { message?: string; code?: number | string } })
+      .error;
+    const code = Number(failure?.code);
+    const message = `OpenRouter returned no choices for ${req.schemaName}${failure?.message ? `: ${failure.message}` : ''}`;
+    if (code === 429) throw new LlmTransportError('rate_limited', message, { status: code });
+    if (code >= 500) throw new LlmTransportError('server_error', message, { status: code });
+    throw new LlmTransportError('rejected', message);
   }
 
   /**

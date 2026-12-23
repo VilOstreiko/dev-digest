@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -42,13 +43,54 @@ function record(o: Partial<PrIntentRecord> = {}): PrIntentRecord {
   };
 }
 
-function renderCard() {
-  return render(
+function card(footer?: React.ReactNode) {
+  return (
     <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      <IntentCard prId="pr1" />
-    </NextIntlClientProvider>,
+      <IntentCard prId="pr1" footer={footer} />
+    </NextIntlClientProvider>
   );
 }
+
+function renderCard(footer?: React.ReactNode) {
+  return render(card(footer));
+}
+
+function Toggle() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      Footer toggle
+    </button>
+  );
+}
+
+describe("IntentCard footer", () => {
+  it.each<[string, () => void]>([
+    ["loading", () => (state.query = { isLoading: true, isError: false })],
+    ["error", () => (state.query = { isLoading: false, isError: true })],
+    ["empty", () => (state.query.data = { intent: null })],
+    ["ready", () => (state.query.data = { intent: record() })],
+  ])("shows the footer inside the card in the %s state", (_name, arrange) => {
+    arrange();
+    renderCard(<span>Footer content</span>);
+    expect(screen.getByText("Footer content").closest("section")).toHaveTextContent("Intent");
+  });
+
+  it("keeps the footer's own state when the intent finishes loading", () => {
+    state.query = { isLoading: true, isError: false };
+    const { rerender } = renderCard(<Toggle />);
+    fireEvent.click(screen.getByRole("button", { name: "Footer toggle" }));
+
+    state.query = { isLoading: false, isError: false, data: { intent: record() } };
+    rerender(card(<Toggle />));
+
+    expect(screen.getByText("Add rate limiting to the login endpoint")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Footer toggle" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+});
 
 describe("IntentCard", () => {
   it("shows summary, scope lists, confidence and an unavailable source with its reason", () => {

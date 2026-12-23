@@ -3,7 +3,12 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Skeleton } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/components/diff-viewer";
+import {
+  DiffViewer,
+  type DiffCommentApi,
+  type DiffFindingApi,
+  type DiffTarget,
+} from "@/components/diff-viewer";
 import {
   usePrComments,
   useCreatePrComment,
@@ -31,9 +36,18 @@ interface DiffTabProps {
   canComment?: boolean;
   order: DiffOrder;
   onOrderChange: (order: DiffOrder) => void;
+  target?: DiffTarget | null;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment, order, onOrderChange }: DiffTabProps) {
+export function DiffTab({
+  prId,
+  filesCount,
+  files,
+  canComment,
+  order,
+  onOrderChange,
+  target,
+}: DiffTabProps) {
   const { data: comments } = usePrComments(prId);
   const { data: reviews } = usePrReviews(prId);
   const smartDiff = useSmartDiff(prId);
@@ -98,7 +112,7 @@ export function DiffTab({ prId, filesCount, files, canComment, order, onOrderCha
         onToggleComments={() => setShowOverride(!show)}
       />
       {flat ? (
-        <DiffViewer files={files} commenting={commenting} findings={findingApi} />
+        <DiffViewer files={files} commenting={commenting} findings={findingApi} target={target} />
       ) : smartDiff.isLoading ? (
         <Skeleton height={120} />
       ) : (
@@ -111,6 +125,7 @@ export function DiffTab({ prId, filesCount, files, canComment, order, onOrderCha
               flaggedCount={g.flaggedCount}
               commenting={commenting}
               findings={findingApi}
+              target={target}
             />
           ))}
         </div>

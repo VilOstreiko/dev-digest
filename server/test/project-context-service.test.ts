@@ -18,23 +18,26 @@ function makeService(
   opts: {
     repo?: ContextRepo;
     files?: Record<string, FakeFile> | null;
+    agents?: { id: string; own?: string[]; skills?: string[][] }[];
     inherited?: string[][];
     unreadable?: string[];
   } = {},
 ) {
   const files = opts.files === undefined ? {} : opts.files;
-  const saved = new Map<string, string[]>();
+  const agents = opts.agents ?? [];
+  const saved = new Map<string, string[]>(agents.map((a) => [a.id, a.own ?? []]));
 
   const repo: ProjectContextRepositoryPort = {
     findRepo: async () => opts.repo ?? cloned,
     agentExists: async () => true,
     skillExists: async () => true,
+    listEnabledAgentIds: async () => agents.map((a) => a.id),
     getAgentPaths: async (id) => saved.get(id) ?? [],
     setAgentPaths: async (id, _repoId, paths) => void saved.set(id, paths),
     getSkillPaths: async (id) => saved.get(id) ?? [],
     setSkillPaths: async (id, _repoId, paths) => void saved.set(id, paths),
-    listInheritedPaths: async () =>
-      (opts.inherited ?? []).map((paths, i) => ({
+    listInheritedPaths: async (_ws, agentId) =>
+      (agents.find((a) => a.id === agentId)?.skills ?? opts.inherited ?? []).map((paths, i) => ({
         skill: { id: `skill-${i}`, name: `skill ${i}` },
         paths,
       })),
@@ -166,6 +169,62 @@ describe('ProjectContextService documents for a review run', () => {
       { path: 'specs/b.md', reason: 'not_cloned' },
     ]);
     expect(await makeService().service.documentsForAgent('ws', 'agent-1', 'repo')).toEqual([]);
+  });
+});
+
+describe('ProjectContextService documents of enabled agents', () => {
+  const file = (content: string) => ({ content, size: content.length, mtimeMs: 1 });
+
+  it('returns each document once, agent by agent, own documents before those of skills', async () => {
+    const { service } = makeService({
+      files: {
+        'specs/a.md': file('A'),
+        'specs/b.md': file('B'),
+        'specs/c.md': file('C'),
+        'specs/d.md': file('D'),
+      },
+      agents: [
+        { id: 'first', own: ['specs/c.md', 'specs/a.md'], skills: [['specs/b.md', 'specs/a.md']] },
+        { id: 'second', own: ['specs/b.md', 'specs/d.md'] },
+      ],
+    });
+
+    expect(await service.documentsForEnabledAgents('ws', 'repo')).toEqual([
+      { path: 'specs/c.md', content: 'C' },
+      { path: 'specs/a.md', content: 'A' },
+      { path: 'specs/b.md', content: 'B' },
+      { path: 'specs/d.md', content: 'D' },
+    ]);
+  });
+
+  it('gives a reason for each document it cannot use', async () => {
+    const { service } = makeService({
+      files: {
+        'specs/huge.md': { content: '', size: 102_401, mtimeMs: 1 },
+        'specs/locked.md': file('x'),
+      },
+      unreadable: ['specs/locked.md'],
+      agents: [{ id: 'agent', own: ['specs/gone.md', 'specs/huge.md', 'specs/locked.md'] }],
+    });
+
+    expect(await service.documentsForEnabledAgents('ws', 'repo')).toEqual([
+      { path: 'specs/gone.md', reason: 'missing' },
+      { path: 'specs/huge.md', reason: 'too_large' },
+      { path: 'specs/locked.md', reason: 'unreadable' },
+    ]);
+  });
+
+  it('marks attached documents of a repository that is not cloned and reports nothing when none are attached', async () => {
+    const attached = makeService({
+      repo: { ...cloned, clonePath: null },
+      agents: [{ id: 'agent', own: ['specs/a.md'] }],
+    });
+    const bare = makeService({ repo: { ...cloned, clonePath: null }, agents: [{ id: 'agent' }] });
+
+    expect(await attached.service.documentsForEnabledAgents('ws', 'repo')).toEqual([
+      { path: 'specs/a.md', reason: 'not_cloned' },
+    ]);
+    expect(await bare.service.documentsForEnabledAgents('ws', 'repo')).toEqual([]);
   });
 });
 

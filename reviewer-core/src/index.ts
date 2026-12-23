@@ -60,6 +60,24 @@ export {
   type IntentPromptFile,
   type IntentPromptSection,
 } from './intent/classify-prompt.js';
+export {
+  buildBriefMessages,
+  BriefAnswer,
+  BRIEF_SCHEMA_NAME,
+  type BriefPromptInput,
+  type BriefPromptFile,
+  type BriefPromptRange,
+  type BriefPromptDocument,
+} from './brief/brief-prompt.js';
+export {
+  truncateToTokens,
+  selectDocuments,
+  fitBriefInput,
+  type CountTokens,
+  type DocumentTokenLimits,
+  type SelectedDocuments,
+  type FittedBriefInput,
+} from './brief/budget.js';
 export { applyScopeFilter, type ScopeFilterResult } from './review/scope.js';
 
 // Output: grounded Review → GitHubReviewPayload (body + inline comments + event).
@@ -73,3 +91,9 @@ export {
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.
 export { OpenRouterProvider, type OpenRouterProviderOptions } from './llm/openrouter.js';
+export {
+  LlmTransportError,
+  sendWithRetries,
+  type LlmTransportErrorKind,
+  type SendWithRetriesOptions,
+} from './llm/transport.js';

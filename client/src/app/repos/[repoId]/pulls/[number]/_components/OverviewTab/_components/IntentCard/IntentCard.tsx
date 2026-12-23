@@ -17,7 +17,16 @@ import {
 } from "./helpers";
 import { s } from "./styles";
 
-export function IntentCard({ prId }: { prId: string | null }) {
+function IntentShell({ footer, children }: { footer?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section style={s.card}>
+      {children}
+      {footer ? <div style={s.footerSlot}>{footer}</div> : null}
+    </section>
+  );
+}
+
+export function IntentCard({ prId, footer }: { prId: string | null; footer?: React.ReactNode }) {
   const t = useTranslations("prReview");
   const format = useFormatter();
   const now = useNow({ updateInterval: RELATIVE_TIME_TICK_MS });
@@ -31,16 +40,16 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
   if (isLoading) {
     return (
-      <section style={s.card}>
+      <IntentShell footer={footer}>
         {title}
         <Skeleton height={120} />
-      </section>
+      </IntentShell>
     );
   }
 
   if (isError) {
     return (
-      <section style={s.card}>
+      <IntentShell footer={footer}>
         {title}
         <div style={s.stateBody}>
           <span style={s.stateText}>{t("intent.error")}</span>
@@ -48,7 +57,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
             {t("intent.retry")}
           </Button>
         </div>
-      </section>
+      </IntentShell>
     );
   }
 
@@ -56,7 +65,7 @@ export function IntentCard({ prId }: { prId: string | null }) {
 
   if (!intent) {
     return (
-      <section style={s.card}>
+      <IntentShell footer={footer}>
         {title}
         <div style={s.stateBody}>
           <div>
@@ -74,14 +83,14 @@ export function IntentCard({ prId }: { prId: string | null }) {
             {derive.isPending ? t("intent.deriving") : t("intent.derive")}
           </Button>
         </div>
-      </section>
+      </IntentShell>
     );
   }
 
   const missing = unavailableSources(intent.sources);
 
   return (
-    <section style={s.card}>
+    <IntentShell footer={footer}>
       <SectionLabel
         icon="Target"
         right={
@@ -178,6 +187,6 @@ export function IntentCard({ prId }: { prId: string | null }) {
           {intent.model && <span className="mono">{intent.model}</span>}
         </div>
       </div>
-    </section>
+    </IntentShell>
   );
 }

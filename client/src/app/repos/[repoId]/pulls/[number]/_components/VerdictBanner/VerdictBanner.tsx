@@ -18,6 +18,7 @@ export function VerdictBanner({
   blockers,
   agentName,
   run,
+  action,
 }: {
   verdict: Verdict;
   summary: string | null;
@@ -26,6 +27,7 @@ export function VerdictBanner({
   blockers: number;
   agentName?: string | null;
   run?: RunSummary | null;
+  action?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
@@ -53,6 +55,7 @@ export function VerdictBanner({
         </div>
         {summary && <p style={s.summary}>{summary}</p>}
       </div>
+      {action}
       {score != null && (
         <div style={s.scoreCol}>
           <CircularScore score={score} size={52} stroke={5} />

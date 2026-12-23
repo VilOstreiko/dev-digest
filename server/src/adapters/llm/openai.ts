@@ -7,6 +7,7 @@ import type {
   StructuredRequest,
   StructuredResult,
 } from '@devdigest/shared';
+import { LlmTransportError, sendWithRetries } from '@devdigest/reviewer-core';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
@@ -47,9 +48,11 @@ function tuningParams(
 export class OpenAIProvider implements LLMProvider {
   readonly id = 'openai' as const;
   private client: OpenAI;
+  private singleCallClient: OpenAI;
 
   constructor(apiKey: string) {
     this.client = new OpenAI({ apiKey });
+    this.singleCallClient = new OpenAI({ apiKey, fetch: globalThis.fetch });
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -92,25 +95,42 @@ export class OpenAIProvider implements LLMProvider {
     let tokensIn = 0;
     let tokensOut = 0;
     let lastRaw = '';
+    let sent = 0;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.chat.completions.create({
-            model: req.model,
-            messages,
-            ...tuningParams(req.model, req.temperature, req.maxTokens),
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-            },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
-      );
+      const body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
+        model: req.model,
+        messages,
+        ...tuningParams(req.model, req.temperature, req.maxTokens),
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
+        },
+      };
+      const res =
+        req.transportRetries === undefined
+          ? await withRetry(() =>
+              withTimeout(
+                this.client.chat.completions.create(body),
+                req.timeoutMs ?? DEFAULT_TIMEOUT,
+              ),
+            )
+          : await sendWithRetries(() => this.sendOnce(body, req), {
+              retries: req.transportRetries,
+              signal: req.signal,
+              onAttempt: () => req.onAttempt?.(++sent),
+              isConnectionError: (err) => err instanceof OpenAI.APIConnectionError,
+            });
       lastRaw = res.choices?.[0]?.message?.content ?? '';
-      tokensIn += res.usage?.prompt_tokens ?? 0;
-      tokensOut += res.usage?.completion_tokens ?? 0;
+      const answerIn = res.usage?.prompt_tokens ?? 0;
+      const answerOut = res.usage?.completion_tokens ?? 0;
+      tokensIn += answerIn;
+      tokensOut += answerOut;
+      req.onUsage?.({
+        tokensIn: answerIn,
+        tokensOut: answerOut,
+        costUsd: estimateCost(req.model, answerIn, answerOut),
+      });
 
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
@@ -132,6 +152,24 @@ export class OpenAIProvider implements LLMProvider {
     throw new ExternalServiceError('OpenAI structured output failed schema validation', {
       raw: lastRaw,
     });
+  }
+
+  private async sendOnce<T>(
+    body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming,
+    req: StructuredRequest<T>,
+  ): Promise<OpenAI.Chat.ChatCompletion> {
+    try {
+      return await this.singleCallClient.chat.completions.create(body, {
+        maxRetries: 0,
+        timeout: req.timeoutMs ?? DEFAULT_TIMEOUT,
+        signal: req.signal,
+      });
+    } catch (err) {
+      if (err instanceof OpenAI.APIConnectionTimeoutError) {
+        throw new LlmTransportError('network', err.message, { cause: err });
+      }
+      throw err;
+    }
   }
 
   async embed(texts: string[]): Promise<number[][]> {

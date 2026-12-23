@@ -61,6 +61,16 @@ export interface StructuredRequest<T> {
   maxTokens?: number;
   timeoutMs?: number;
   maxRetries?: number;
+  signal?: AbortSignal;
+  transportRetries?: number;
+  onAttempt?: (n: number) => void;
+  onUsage?: (usage: StructuredUsage) => void;
+}
+
+export interface StructuredUsage {
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null;
 }
 
 export interface StructuredResult<T> {

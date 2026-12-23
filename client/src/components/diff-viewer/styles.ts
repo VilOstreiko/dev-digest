@@ -1,8 +1,12 @@
 import type { CSSProperties } from "react";
 import type { Line } from "./helpers";
 
+const STICKY_GROUP_HEADER_PX = 56;
+const scrollMarginTop = `calc(var(--pr-header-h, 0px) + ${STICKY_GROUP_HEADER_PX}px)`;
+
 /** Co-located styles for the DiffViewer (extracted from inline styles). */
 export const s = {
+  scrollTarget: { scrollMarginTop } satisfies CSSProperties,
   list: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
   empty: { padding: "24px", fontSize: 14, color: "var(--text-muted)", textAlign: "center" } satisfies CSSProperties,
   fileCard: {
@@ -10,6 +14,7 @@ export const s = {
     borderRadius: 7,
     overflow: "hidden",
     background: "var(--bg-elevated)",
+    scrollMarginTop,
   } satisfies CSSProperties,
   fileHeader: {
     display: "flex",
