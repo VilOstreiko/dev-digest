@@ -6,6 +6,7 @@ import { Badge, Button, IconBtn, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { PrBrief } from "@devdigest/shared";
 import { useGenerateBrief, usePrBrief } from "@/lib/hooks/brief";
 import { usePrReviews, usePrRuns } from "@/lib/hooks/reviews";
+import { notify } from "@/lib/toast";
 import { VerdictBanner, reviewCounts } from "../../../VerdictBanner";
 import { newestReviewWithVerdict, runOfReview } from "./helpers";
 import { s } from "./styles";
@@ -23,6 +24,10 @@ export function BriefSummary({ prId }: { prId: string | null }) {
   const generating = data?.generating ?? false;
   const error = data?.error ?? null;
   const start = () => generate.mutate();
+  const reload = async () => {
+    const result = await refetch();
+    if (result.error) notify.error(result.error.message);
+  };
 
   return (
     <section aria-label={t("title")}>
@@ -39,7 +44,7 @@ export function BriefSummary({ prId }: { prId: string | null }) {
       ) : !data ? (
         <div style={s.stateCard}>
           <span style={s.stateText}>{t("loadError")}</span>
-          <Button kind="secondary" size="sm" icon="RefreshCw" onClick={() => refetch()}>
+          <Button kind="secondary" size="sm" icon="RefreshCw" onClick={reload}>
             {t("retry")}
           </Button>
         </div>

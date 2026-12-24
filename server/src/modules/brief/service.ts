@@ -243,6 +243,7 @@ export class BriefService {
         maxTokens: BRIEF_MAX_OUTPUT_TOKENS,
         maxRetries: 0,
         transportRetries: BRIEF_TRANSPORT_RETRIES,
+        avoidReasoning: true,
         timeoutMs: this.deadlineMs,
         signal,
         onAttempt: (n) => {

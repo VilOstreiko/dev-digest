@@ -90,10 +90,12 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
-    return withRetry(() =>
+    const detail = await withRetry(() =>
       withTimeout(
         (async () => {
-          const { pr, files, commits } = await this.readPullSnapshot(repo, n);
+          const snapshot = await this.readPullSnapshot(repo, n);
+          if (!snapshot) return undefined;
+          const { pr, files, commits } = snapshot;
           const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
           return {
             number: pr.number,
@@ -127,6 +129,10 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+    if (!detail) {
+      throw new ExternalServiceError('The pull request head kept moving while it was read');
+    }
+    return detail;
   }
 
   private async readPullSnapshot(repo: RepoRef, n: number) {
@@ -141,7 +147,7 @@ export class OctokitGitHubClient implements GitHubClient {
       if (latest.head.sha === pr.head.sha) return { pr: latest, files, commits };
       pr = latest;
     }
-    throw new ExternalServiceError('The pull request head kept moving while it was read');
+    return undefined;
   }
 
   /** linked issue via regex on PR body (#123 / closes #123). */

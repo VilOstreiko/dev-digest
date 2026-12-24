@@ -37,6 +37,7 @@ interface DiffTabProps {
   order: DiffOrder;
   onOrderChange: (order: DiffOrder) => void;
   target?: DiffTarget | null;
+  onTargetShown?: () => void;
 }
 
 export function DiffTab({
@@ -47,6 +48,7 @@ export function DiffTab({
   order,
   onOrderChange,
   target,
+  onTargetShown,
 }: DiffTabProps) {
   const { data: comments } = usePrComments(prId);
   const { data: reviews } = usePrReviews(prId);
@@ -112,7 +114,13 @@ export function DiffTab({
         onToggleComments={() => setShowOverride(!show)}
       />
       {flat ? (
-        <DiffViewer files={files} commenting={commenting} findings={findingApi} target={target} />
+        <DiffViewer
+          files={files}
+          commenting={commenting}
+          findings={findingApi}
+          target={target}
+          onTargetShown={onTargetShown}
+        />
       ) : smartDiff.isLoading ? (
         <Skeleton height={120} />
       ) : (
@@ -126,6 +134,7 @@ export function DiffTab({
               commenting={commenting}
               findings={findingApi}
               target={target}
+              onTargetShown={onTargetShown}
             />
           ))}
         </div>

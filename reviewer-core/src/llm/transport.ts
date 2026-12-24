@@ -38,6 +38,7 @@ function kindForStatus(status: number): LlmTransportErrorKind {
 
 function isBrokenBody(err: unknown): boolean {
   const failure = err as { name?: unknown; message?: unknown } | null | undefined;
+  if (failure?.name === 'SyntaxError') return true;
   return failure?.name === 'TypeError' && failure.message === 'terminated';
 }
 

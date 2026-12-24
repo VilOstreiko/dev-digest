@@ -110,6 +110,74 @@ describe("useRefreshAfterGeneration", () => {
   });
 });
 
+describe("useRefreshAfterGeneration on the first state", () => {
+  let headSha: string;
+  let loads: number;
+
+  beforeEach(() => {
+    headSha = "abc123";
+    loads = 0;
+    vi.mocked(api.get).mockImplementation(async <T,>(path: string) => {
+      if (path !== "/pulls/pr1") return server as T;
+      loads += 1;
+      return { head_sha: headSha } as T;
+    });
+  });
+
+  async function loadPrThenBrief(loadedAt: string) {
+    vi.setSystemTime(new Date(loadedAt));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    renderHook(() => usePullDetail("pr1"), { wrapper });
+    await tick();
+    expect(loads).toBe(1);
+
+    const mountBrief = async () => {
+      const hook = renderHook(
+        () => {
+          const brief = usePrBrief("pr1");
+          useRefreshAfterGeneration("pr1", brief.data);
+          return brief;
+        },
+        { wrapper },
+      );
+      await tick();
+      await tick();
+      expect(hook.result.current.data?.brief).not.toBeNull();
+      return hook;
+    };
+    return { qc, mountBrief };
+  }
+
+  it("loads the PR once when the brief is newer and made for another commit", async () => {
+    server = makeResponse({ brief: makeBrief({ head_sha: "def456" }) });
+    const { qc, mountBrief } = await loadPrThenBrief("2026-12-23T09:00:00.000Z");
+    headSha = "def456";
+    const first = await mountBrief();
+    expect(loads).toBe(2);
+
+    first.unmount();
+    qc.removeQueries({ queryKey: ["pr-brief", "pr1"] });
+    await mountBrief();
+    expect(loads).toBe(2);
+  });
+
+  it.each<[string, string | null, string]>([
+    ["is for the same commit", "abc123", "2026-12-23T09:00:00.000Z"],
+    ["has no commit", null, "2026-12-23T09:00:00.000Z"],
+    ["was generated before the PR was loaded", "def456", "2026-12-23T11:00:00.000Z"],
+  ])("does not load the PR again when the brief %s", async (_case, briefSha, loadedAt) => {
+    server = makeResponse({ brief: makeBrief({ head_sha: briefSha, stale: true }) });
+    const { mountBrief } = await loadPrThenBrief(loadedAt);
+
+    await mountBrief();
+
+    expect(loads).toBe(1);
+  });
+});
+
 describe("usePrBrief", () => {
   it("shows a stored brief on mount with GET requests only", async () => {
     server = makeResponse({ brief: makeBrief() });

@@ -10,6 +10,7 @@ interface Reply {
   status: number;
   body: unknown;
   truncated?: boolean;
+  cutCleanly?: boolean;
 }
 
 const Out = z.object({ ok: z.boolean() });
@@ -58,6 +59,15 @@ async function serve(replies: Reply[]) {
         res.write(body.slice(0, Math.floor(body.length / 2)), () => res.socket?.destroy());
         return;
       }
+      if (reply.cutCleanly) {
+        res.useChunkedEncodingByDefault = false;
+        res.writeHead(reply.status, {
+          'content-type': 'application/json',
+          connection: 'close',
+        });
+        res.end(body.slice(0, Math.floor(body.length / 2)));
+        return;
+      }
       res.writeHead(reply.status, { 'content-type': 'application/json' });
       res.end(body);
     });
@@ -96,7 +106,7 @@ const providers = [
 ];
 
 describe.each(providers)('$name single-call mode', (provider) => {
-  const call = async (replies: Reply[]) => {
+  const call = async (replies: Reply[], transportRetries = 2) => {
     const { url, requests } = await serve(replies);
     vi.stubEnv(provider.env, `${url}${provider.suffix}`);
     const attempts: number[] = [];
@@ -107,7 +117,7 @@ describe.each(providers)('$name single-call mode', (provider) => {
       schemaName: 'Out',
       messages: [{ role: 'user', content: 'hi' }],
       maxRetries: 0,
-      transportRetries: 2,
+      transportRetries,
       timeoutMs: 10_000,
       onAttempt: (n) => void attempts.push(n),
       onUsage: (u) => void usage.push(u),
@@ -135,6 +145,26 @@ describe.each(providers)('$name single-call mode', (provider) => {
     expect(requests[1]).toBe(requests[0]);
     expect(attempts).toEqual([1, 2]);
     expect(usage).toEqual([expect.objectContaining({ tokensIn: 10, tokensOut: 5 })]);
+  });
+
+  it('repeats the request when the connection closes cleanly in the middle of the answer', async () => {
+    const { result, requests, attempts, usage } = await call([
+      { ...provider.valid, cutCleanly: true },
+      provider.valid,
+    ]);
+
+    await expect(result).resolves.toMatchObject({ data: { ok: true } });
+    expect(requests).toHaveLength(2);
+    expect(attempts).toEqual([1, 2]);
+    expect(usage).toEqual([expect.objectContaining({ tokensIn: 10, tokensOut: 5 })]);
+  });
+
+  it('fails as a network error when every answer arrives cut off', async () => {
+    const { result, requests, usage } = await call([{ ...provider.valid, cutCleanly: true }], 1);
+
+    await expect(result).rejects.toMatchObject({ name: 'LlmTransportError', kind: 'network' });
+    expect(requests).toHaveLength(2);
+    expect(usage).toEqual([]);
   });
 
   it('fails on an answer outside the schema without asking again', async () => {

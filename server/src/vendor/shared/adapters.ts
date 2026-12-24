@@ -69,6 +69,7 @@ export interface StructuredRequest<T> {
   sessionId?: string;
   signal?: AbortSignal;
   transportRetries?: number;
+  avoidReasoning?: boolean;
   onAttempt?: (n: number) => void;
   onUsage?: (usage: StructuredUsage) => void;
 }

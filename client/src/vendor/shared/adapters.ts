@@ -63,6 +63,7 @@ export interface StructuredRequest<T> {
   maxRetries?: number;
   signal?: AbortSignal;
   transportRetries?: number;
+  avoidReasoning?: boolean;
   onAttempt?: (n: number) => void;
   onUsage?: (usage: StructuredUsage) => void;
 }

@@ -195,6 +195,7 @@ describe('BriefService generation', () => {
 
     expect(llm.started).toHaveLength(1);
     expect(llm.started[0]!.maxRetries).toBe(0);
+    expect(llm.started[0]!.avoidReasoning).toBe(true);
     const done = await get();
     expect(done.error).toBeNull();
     expect(done.brief).toMatchObject({
@@ -565,6 +566,22 @@ describe('BriefService failures', () => {
     });
     expect(JSON.stringify(records)).not.toContain('DESCRIPTION_TEXT');
     expect(JSON.stringify(records)).not.toContain('DOCUMENT_TEXT');
+  });
+
+  it('keeps the text a provider error quotes from the response out of the log and the response', async () => {
+    const quoted = new LlmTransportError(
+      'network',
+      'Unexpected token in JSON: "QUOTED_RESPONSE_BODY" is not valid JSON',
+      { cause: new SyntaxError('"QUOTED_RESPONSE_BODY" is not valid JSON') },
+    );
+    const { start, get, settled, finished, records } = makeService({ llm: failingLlm(quoted) });
+
+    await start();
+    await settled();
+
+    expect(finished()[0]!.data).toMatchObject({ result: 'provider_error' });
+    expect(JSON.stringify(records)).not.toContain('QUOTED_RESPONSE_BODY');
+    expect(JSON.stringify(await get())).not.toContain('QUOTED_RESPONSE_BODY');
   });
 
   it('asks a model with an invalid answer only once and clears the reason on the next generation', async () => {

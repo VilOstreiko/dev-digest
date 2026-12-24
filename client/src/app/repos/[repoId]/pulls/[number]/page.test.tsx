@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen } from "@testing-library/react";
 import { api } from "@/lib/api";
 import { fakeGet, makeBrief, makeResponse, messages } from "@/test/brief-fixtures";
 import { renderWithProviders } from "@/test/render";
@@ -78,6 +78,7 @@ const server = {
   pr: (): unknown => PR,
   brief: makeResponse(),
   groups: [] as ReturnType<typeof groupOf>[],
+  grouping: Promise.resolve() as Promise<unknown>,
 };
 
 function finishGeneration() {
@@ -92,6 +93,7 @@ beforeEach(() => {
   server.pr = () => PR;
   server.brief = makeResponse({ brief: makeBrief() });
   server.groups = [];
+  server.grouping = Promise.resolve();
   vi.useFakeTimers();
   nav.state.query = "";
   scrolled.length = 0;
@@ -121,10 +123,13 @@ beforeEach(() => {
           unindexed_symbols: [],
         }),
         "/pulls/pr1/history": () => ({ history: [], degraded: false, reason: null }),
-        "/pulls/pr1/smart-diff": () => ({
-          groups: server.groups,
-          split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
-        }),
+        "/pulls/pr1/smart-diff": async () => {
+          await server.grouping;
+          return {
+            groups: server.groups,
+            split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
+          };
+        },
         "/agents": () => [],
       }),
     );
@@ -171,6 +176,168 @@ describe("PR page navigation from the brief", () => {
     await click(/Files changed/);
     expect(screen.getByText("limited line")).toBeInTheDocument();
     expect(scrolled).toHaveLength(2);
+  });
+});
+
+const present = (text: string) => screen.queryByText(text) !== null;
+
+describe("PR page after a reference was opened", () => {
+  afterEach(() => configure({ reactStrictMode: false }));
+
+  it("scrolls once, so later order and group changes neither scroll nor expand again", async () => {
+    server.pr = () => ({ ...PR, files: [{ ...PR.files[0]!, additions: 5_000 }] });
+    server.groups = [groupOf("docs", "src/limit.ts")];
+    renderWithProviders(<PRDetailPage />, messages);
+    await settle();
+
+    await click("src/limit.ts:12");
+    expect(present("limited line")).toBe(true);
+    expect(scrolled).toHaveLength(1);
+
+    await click("Original order");
+    expect(present("src/limit.ts")).toBe(true);
+    expect(present("limited line")).toBe(false);
+
+    await click("Smart order");
+    expect(present("src/limit.ts")).toBe(false);
+    await click(/^Docs/);
+    expect(present("src/limit.ts")).toBe(true);
+    expect(present("limited line")).toBe(false);
+
+    await click(/^Docs/);
+    await click(/^Docs/);
+    expect(present("limited line")).toBe(false);
+    expect(scrolled).toHaveLength(1);
+
+    await click(/Overview/);
+    await click("src/limit.ts:12");
+    expect(present("limited line")).toBe(true);
+    expect(scrolled).toHaveLength(2);
+    expect(scrolled[1]).toHaveTextContent("limited line");
+  });
+
+  it.each<[string, boolean, number, boolean]>([
+    ["the line", false, 12, false],
+    ["the file header for a line that is not shown", false, 99, true],
+    ["the line in Strict Mode", true, 12, false],
+    ["the file header in Strict Mode", true, 99, true],
+  ])(
+    "still scrolls to %s when the grouping arrives after the click",
+    async (_case, strict, line, header) => {
+      configure({ reactStrictMode: strict });
+      server.brief = makeResponse({
+        brief: makeBrief({ review_focus: [{ file: "src/limit.ts", line, reason: "Key." }] }),
+      });
+      server.groups = [groupOf("docs", "src/limit.ts")];
+      let arrive = () => {};
+      server.grouping = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      renderWithProviders(<PRDetailPage />, messages);
+      await settle();
+
+      await click(`src/limit.ts:${line}`);
+      expect(present("limited line")).toBe(false);
+      expect(scrolled).toHaveLength(0);
+
+      await act(async () => arrive());
+      await settle();
+
+      expect(present("limited line")).toBe(true);
+      expect(scrolled.length).toBeGreaterThan(0);
+      for (const element of scrolled) {
+        expect(element).toHaveTextContent("limited line");
+        if (header) expect(element).toHaveTextContent("src/limit.ts");
+        else expect(element).not.toHaveTextContent("src/limit.ts");
+      }
+      const scrolls = scrolled.length;
+
+      await click("Original order");
+      await click("Smart order");
+      expect(scrolled).toHaveLength(scrolls);
+    },
+  );
+});
+
+describe("PR page while a regeneration is requested", () => {
+  it("ignores a late answer of a poll sent during the request", async () => {
+    const loadPr = vi.fn(() => PR);
+    server.pr = loadPr;
+    renderWithProviders(<PRDetailPage />, messages);
+    await settle();
+    expect(screen.getByText(makeBrief().summary)).toBeInTheDocument();
+    expect(document.querySelector(".skeleton")).toBeNull();
+
+    let accept = () => {};
+    vi.mocked(api.post).mockImplementation(
+      <T,>() =>
+        new Promise<T>((resolve) => {
+          accept = () => resolve(makeResponse({ generating: true, brief: makeBrief() }) as T);
+        }),
+    );
+    let answerPoll = () => {};
+    const latePoll = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          answerPoll = () => resolve(makeResponse({ brief: makeBrief() }));
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh brief" }));
+    await settle();
+    Object.defineProperty(server, "brief", { configurable: true, get: latePoll });
+    await tick(15_000);
+    expect(latePoll).toHaveBeenCalled();
+
+    await act(async () => accept());
+    await settle();
+    expect(document.querySelector(".skeleton")).not.toBeNull();
+    Object.defineProperty(server, "brief", {
+      configurable: true,
+      writable: true,
+      value: makeResponse({ generating: true, brief: makeBrief() }),
+    });
+    await act(async () => answerPoll());
+    await settle();
+
+    expect(document.querySelector(".skeleton")).not.toBeNull();
+    expect(screen.queryByText(makeBrief().summary)).not.toBeInTheDocument();
+    expect(loadPr).toHaveBeenCalledTimes(1);
+
+    server.brief = makeResponse({
+      brief: makeBrief({ summary: "New summary.", generated_at: "2026-12-23T11:00:00.000Z" }),
+    });
+    await tick(3_000);
+    await settle();
+
+    expect(screen.getByText("New summary.")).toBeInTheDocument();
+    expect(document.querySelector(".skeleton")).toBeNull();
+    expect(loadPr).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("PR page on the first visit of Overview after a generation", () => {
+  it("opens a file the generation loaded while Files changed was open", async () => {
+    vi.setSystemTime(new Date("2026-12-23T09:00:00.000Z"));
+    nav.state.query = "tab=diff";
+    server.brief = makeResponse({ generating: true });
+    server.groups = [groupOf("core", "src/limit.ts")];
+    renderWithProviders(<PRDetailPage />, messages);
+    await settle();
+    expect(screen.getByText("limited line")).toBeInTheDocument();
+    expect(screen.queryByText("docs/limits.md")).not.toBeInTheDocument();
+
+    finishGeneration();
+    const loaded = { ...(server.pr() as typeof PR), head_sha: "def456" };
+    server.pr = () => loaded;
+    server.brief = makeResponse({ brief: { ...server.brief.brief!, head_sha: "def456" } });
+    await tick(20_000);
+
+    await click(/Overview/);
+    await click("docs/limits.md:3");
+
+    expect(nav.state.query).toContain("tab=diff");
+    expect(screen.getByText("documented limit")).toBeInTheDocument();
+    expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
   });
 });
 

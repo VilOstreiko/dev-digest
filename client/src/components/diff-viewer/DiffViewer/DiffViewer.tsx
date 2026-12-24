@@ -19,12 +19,14 @@ export function DiffViewer({
   findings,
   defaultOpen,
   target,
+  onTargetShown,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
   defaultOpen?: boolean;
   target?: DiffTarget | null;
+  onTargetShown?: () => void;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -42,6 +44,7 @@ export function DiffViewer({
             findings={findings}
             defaultOpen={fileTarget ? true : defaultOpen}
             target={fileTarget}
+            onTargetShown={onTargetShown}
           />
         );
       })}

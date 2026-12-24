@@ -20,6 +20,7 @@ export function RoleGroup({
   commenting,
   findings,
   target,
+  onTargetShown,
 }: {
   role: SmartDiffRole;
   files: PrFile[];
@@ -27,6 +28,7 @@ export function RoleGroup({
   commenting: DiffCommentApi;
   findings: DiffFindingApi;
   target?: DiffTarget | null;
+  onTargetShown?: () => void;
 }) {
   const t = useTranslations("prReview");
   const meta = ROLE_META[role];
@@ -62,6 +64,7 @@ export function RoleGroup({
           findings={findings}
           defaultOpen={!meta.collapsed}
           target={target}
+          onTargetShown={onTargetShown}
         />
       )}
     </div>

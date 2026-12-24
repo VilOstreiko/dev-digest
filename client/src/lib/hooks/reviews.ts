@@ -43,6 +43,7 @@ export function usePrRuns(prId: string | null | undefined, pollMs?: number) {
     queryKey: ["pr-runs", prId],
     queryFn: () => api.get<RunSummary[]>(`/pulls/${prId}/runs`),
     enabled: !!prId,
+    meta: { toastOncePerOutage: true },
     refetchInterval: (query) =>
       (query.state.data ?? []).some((r) => r.status === "running") ? 4000 : (pollMs ?? false),
   });
@@ -54,6 +55,7 @@ export function usePrReviews(prId: string | null | undefined, pollMs?: number) {
     queryKey: ["reviews", prId],
     queryFn: () => api.get<ReviewRecord[]>(`/pulls/${prId}/reviews`),
     enabled: !!prId,
+    meta: { toastOncePerOutage: true },
     refetchInterval: pollMs ?? false,
   });
 }

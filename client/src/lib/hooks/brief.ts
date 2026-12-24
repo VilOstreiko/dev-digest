@@ -7,7 +7,7 @@ import { blastKeys } from "./blast";
 import { pullKeys } from "./core";
 import { intentKeys } from "./intent";
 import { smartDiffKeys } from "./smart-diff";
-import type { PrBriefResponse } from "@devdigest/shared";
+import type { PrBriefResponse, PrDetail } from "@devdigest/shared";
 
 const GENERATING_POLL_MS = 3_000;
 const IDLE_POLL_MS = 15_000;
@@ -22,6 +22,7 @@ export function usePrBrief(prId: string | null | undefined) {
     queryFn: () => api.get<PrBriefResponse>(`/pulls/${prId}/brief`),
     enabled: !!prId,
     staleTime: 0,
+    meta: { toastOncePerOutage: true },
     refetchInterval: (query) =>
       query.state.data?.generating ? GENERATING_POLL_MS : IDLE_POLL_MS,
   });
@@ -32,16 +33,27 @@ export function useRefreshAfterGeneration(
   state: PrBriefResponse | undefined,
 ) {
   const qc = useQueryClient();
-  const previous = React.useRef({ prId, state });
+  const previous = React.useRef<{
+    prId: string | null | undefined;
+    state: PrBriefResponse | undefined;
+  }>({ prId, state: undefined });
 
   React.useEffect(() => {
     const before = previous.current;
     previous.current = { prId, state };
-    if (!prId || !state || !before.state || before.prId !== prId) return;
-    const finished = before.state.generating && !state.generating;
-    const replaced =
-      state.brief !== null && state.brief.generated_at !== before.state.brief?.generated_at;
-    if (!finished && !replaced) return;
+    if (!prId || !state) return;
+    if (before.state && before.prId === prId) {
+      const finished = before.state.generating && !state.generating;
+      const replaced =
+        state.brief !== null && state.brief.generated_at !== before.state.brief?.generated_at;
+      if (!finished && !replaced) return;
+    } else {
+      const pull = qc.getQueryState<PrDetail>(pullKeys.detail(prId));
+      if (state.generating || !state.brief || !pull?.data) return;
+      const { head_sha, generated_at } = state.brief;
+      if (head_sha === null || head_sha === pull.data.head_sha) return;
+      if (Date.parse(generated_at) <= pull.dataUpdatedAt) return;
+    }
     qc.invalidateQueries({ queryKey: pullKeys.detail(prId) });
     qc.invalidateQueries({ queryKey: blastKeys.radius(prId) });
     qc.invalidateQueries({ queryKey: blastKeys.history(prId) });
@@ -56,6 +68,9 @@ export function useGenerateBrief(prId: string | null | undefined) {
   return useMutation({
     mutationFn: () => api.post<PrBriefResponse>(`/pulls/${prId}/brief`),
     onMutate: () => qc.cancelQueries({ queryKey }),
-    onSuccess: (data) => qc.setQueryData<PrBriefResponse>(queryKey, data),
+    onSuccess: async (data) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData<PrBriefResponse>(queryKey, data);
+    },
   });
 }

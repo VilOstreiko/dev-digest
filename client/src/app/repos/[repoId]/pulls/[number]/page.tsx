@@ -77,6 +77,7 @@ export default function PRDetailPage() {
   };
   const setTab = (t: string) => setParam("tab", t);
   const [diffTarget, setDiffTarget] = React.useState<DiffTarget | null>(null);
+  const clearDiffTarget = React.useCallback(() => setDiffTarget(null), []);
   const openInDiff = (target: DiffTarget) => {
     setDiffTarget({ ...target });
     setParam("tab", "diff", { scroll: false });
@@ -203,6 +204,7 @@ export default function PRDetailPage() {
             order={search.get("order") === "original" ? "original" : "smart"}
             onOrderChange={(o) => setParam("order", o === "original" ? "original" : null)}
             target={diffTarget}
+            onTargetShown={clearDiffTarget}
           />
         )}
       </div>
