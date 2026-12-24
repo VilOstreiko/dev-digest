@@ -1,7 +1,7 @@
 # Implementation Plan: PR Brief with navigation and verdict banner
 Status: READY
 Spec: `specs/2026-12-23-pr-brief.md` (SPEC-2026-12-23-pr-brief, revision 2) and `client/specs/2026-12-23-pr-brief-navigation.md` (SPEC-2026-12-23-pr-brief-navigation, revision 1)
-Progress: S1–S12 are implemented in commit `9aad216`. S13–S17 implement revision 2. A bullet marked "(rev 2)" in S1–S12 describes the final state; the step named in it makes the change, S1–S12 are not executed again.
+Progress: S1–S12 are implemented in `9aad216`, S13–S17 in `05acca3`. S18–S19 fix the findings F12 and F21 of the review. A bullet marked "(rev 2)", "(S18)" or "(S19)" in an earlier step describes the final state; the step named in it makes the change, implemented steps are not executed again.
 Slug: pr-brief
 Execution mode: multi-agent
 
@@ -31,18 +31,18 @@ Short IDs used in the whole plan: `B/AC-n` = `SPEC-2026-12-23-pr-brief/AC-n`, `N
 | B/AC-12 | Skeleton while generating, after reload and in another tab | S7, S10, S11 | test |
 | B/AC-13 | Second request returns the running generation | S7, S8 | test |
 | B/AC-14 | Input holds listed facts only, no diff content | S4, S7 | test |
-| B/AC-15 | "Risk Brief" model, new default | S1, S8 | test |
+| B/AC-15 | "Risk Brief" model, new default; a chosen model with mandatory reasoning works too | S1, S8, S18 | test |
 | B/AC-16 | Documents of enabled agents and skills, once each | S5 | test |
 | B/AC-17 | 1,500 tokens per document, 5,000 in total | S4 | test |
 | B/AC-18 (rev 2) | Input, instructions and answer schema at most 12,000 tokens | S4, S14 | test |
 | B/AC-19 | Fixed cut order | S4, S14 | test |
 | B/AC-20 | Continues without unavailable inputs | S5, S7 | test |
-| B/AC-21 | Exactly one model call | S3, S7 | test |
-| B/AC-22 | Repeats only an unanswered request | S3 | test |
+| B/AC-21 | Exactly one model call | S3, S7, S18 | test |
+| B/AC-22 | Repeats only an unanswered request | S3, S18 | test |
 | B/AC-23 | One log record per generation | S3, S7 | test |
 | B/AC-24 | Invalid answer fails, no second question | S3, S4, S7 | test |
 | B/AC-25 | Unknown references dropped and logged | S7 | test |
-| B/AC-26 | Failure or 120 s → reason, Retry, previous brief kept | S2, S3, S7, S11, S16 | test |
+| B/AC-26 | Failure or 120 s → reason, Retry, previous brief kept | S2, S3, S7, S11, S16, S18 | test |
 | B/AC-27 | Restart → state from before the generation | S2, S7 | test |
 | B/AC-28 | Input text marked as untrusted | S4 | test |
 | B/AC-29 | Markup shown as plain text | S11 | test |
@@ -50,11 +50,11 @@ Short IDs used in the whole plan: `B/AC-n` = `SPEC-2026-12-23-pr-brief/AC-n`, `N
 | B/AC-31 (rev 2) | A generation loads the changed files at the head commit from GitHub first | S15, S16 | test |
 | B/AC-32 (rev 2) | GitHub unavailable → continues with the stored files | S13, S16 | test |
 | B/AC-33 (rev 2) | The brief is stored with the commit of the files it used | S13, S15, S16 | test |
-| N/AC-1 | Focus item opens the diff with the file expanded, also a file loaded by the generation | S9, S12, S17 | test |
+| N/AC-1 | Focus item opens the diff with the file expanded, also a file loaded by the generation | S9, S12, S17, S19 | test |
 | N/AC-2 | Scrolls to the line below the fixed headers | S9 | test (scroll target), user (visible below headers) |
 | N/AC-3 | No line or line not shown → file header | S9 | test |
 | N/AC-4 | Risk files open the same way, first line of a range | S11, S12 | test |
-| N/AC-5 | File not in the diff → message, stay on Overview | S12, S17 | test |
+| N/AC-5 | File not in the diff → message, stay on Overview | S12, S17, S19 | test |
 | N/AC-6 | The same reference scrolls again | S12 | test |
 | N/AC-7 | Expanded risk shows explanation and other files | S11 | test |
 | N/AC-8 | Separate, accessible expand button | S11 | test |
@@ -77,6 +77,8 @@ Short IDs used in the whole plan: `B/AC-n` = `SPEC-2026-12-23-pr-brief/AC-n`, `N
 11. Pass the files of the generation to Blast radius instead of letting it read the table again. Otherwise a PR opened meanwhile could give the statistics and the blast radius different files, which the spec contract forbids — applied (S16)
 12. After a generation, reset the cached Smart Diff instead of only invalidating it. With the old grouping a new docs file first lands in "core" and then moves into a group that is already collapsed (`DiffTab/helpers.ts:56`, `RoleGroup.tsx:33-35`), which breaks N/AC-1 — applied (S17)
 13. The PR page replaces itself with an error screen when a background refetch fails (`page.tsx:123`). S17 adds such refetches, so the error screen must appear only when there is no PR data — applied (S17)
+14. Choose the reasoning setting from OpenRouter's `/models` before the call, instead of sending `enabled: false` and repeating after a 400. Models with mandatory reasoning answer 400, and a repeat after a 400 is not allowed by B/AC-22 — applied (S18)
+15. Read the PR detail from the query cache inside `useRefreshAfterGeneration` instead of passing it through props. `OverviewTab.tsx` and `page.tsx` then stay as they are — applied (S19)
 
 ## Context applied
 - `server/src/modules/intent/service.ts:66-119` — neighbour for ports, in-flight map and 404.
@@ -90,6 +92,9 @@ Short IDs used in the whole plan: `B/AC-n` = `SPEC-2026-12-23-pr-brief/AC-n`, `N
 - `client/src/lib/hooks/smart-diff.ts:20-32` — pattern for a refresh when something running has ended.
 - `BriefInputReason` and `client/messages/en/brief.json:34-43` already express `missing`, `outdated` and `incomplete` for `files`; two entries for one kind have different list keys (`BriefSummary.tsx:128`). No new label is needed.
 - `client/.../BriefSummary.tsx:49-83` and its tests already match B/AC-1 rev 2.
+- Live runs of 2026-12-24, about 5,100 input tokens, `~deepseek/deepseek-v4-flash-latest`: as sent today, two of three runs spent the whole output limit (4,000 and 12,000) and failed; `reasoning: {effort: "low"}` 4 of 5 valid; `reasoning: {enabled: false}` 5 of 5 valid with about 1,300 output tokens in 5–7 s.
+- Live runs of 2026-12-24, `openai/gpt-oss-20b` and `mistralai/mistral-5-nano`: `enabled: false` → 400 "Reasoning is mandatory…", `effort: "low"` → 200.
+- `reviewer-core/src/llm/openrouter.ts:174-187` already fetches `/models` but drops `reasoning`; `server/src/platform/container.ts` keeps one provider per key, so a cache inside the provider survives between generations.
 
 ## Affected modules
 | Package | Module / folder | Layer |
@@ -125,17 +130,21 @@ flowchart LR
     S7[S7 brief module]
     S8[S8 routes and container]
   end
-  subgraph W4["Wave 4 · B5"]
+subgraph W4["Wave 4 · B5 (done)"]
     S13[S13 commit of the files]
     S14[S14 schema in the budget]
   end
-  subgraph W5["Wave 5 · B6"]
+subgraph W5["Wave 5 · B6 (done)"]
     S15[S15 one PR writer]
     S16[S16 generation loads files]
   end
-  subgraph W6["Wave 6 · B7"]
+subgraph W6["Wave 6 · B7 (done)"]
     S17[S17 page refresh]
   end
+subgraph W7["Wave 7 · B8"]
+  S18[S18 avoid reasoning]
+  S19[S19 first visit of Overview]
+end
   S1 --> S3
   S1 --> S4
   S1 --> S10
@@ -156,6 +165,8 @@ flowchart LR
   S15 --> S16
   S12 --> S17
   S16 --> S17
+S16 --> S18
+S17 --> S19
 ```
 
 One generation:
@@ -178,7 +189,7 @@ sequenceDiagram
   S->>D: read files and their commit in one statement
   S->>P: collect facts, blast from these files, each guarded
   S->>S: fit messages and answer schema to 12,000 tokens
-  S->>L: completeStructured (single-call mode, signal)
+S->>L: completeStructured (single-call mode, avoid reasoning, signal)
   alt valid answer
     S->>D: save brief, commit of the files, error null
   else failure or deadline
@@ -237,6 +248,7 @@ sequenceDiagram
     - `LlmTransportError` with `kind: rate_limited | server_error | network | rejected`.
     - `sendWithRetries(send, {retries, signal, onAttempt, isConnectionError})`: calls `onAttempt` before each request; repeats only on 429, ≥500 or a connection error; waits about 1 s, then 4 s, stopping on abort; never repeats a timeout or an abort.
   - modify `reviewer-core/src/llm/openrouter.ts` (`:68-114`), `server/src/adapters/llm/openai.ts` (`:96-130`), `server/src/adapters/llm/anthropic.ts` (`:99-145`) — when `transportRetries` is set, use the helper, pass `{maxRetries: 0, timeout: timeoutMs, signal}` to the SDK and skip `withRetry`/`withTimeout`. Call `onUsage` after every answer, before parsing. In OpenRouter, a 200 without `choices` whose body error code is 429 or ≥500 counts as unanswered.
+  (S18) `avoidReasoning` is honoured by the OpenRouter adapter only.
   - modify `reviewer-core/src/index.ts` (`:72-74`) — export the new symbols.
   - modify `server/src/adapters/mocks.ts` (`:90-106`) — call `onAttempt(1)` and `onUsage` before the schema check.
 - Skills: onion-architecture
@@ -301,7 +313,7 @@ sequenceDiagram
 - Package: server
 - Covers: B/AC-3, B/AC-4, B/AC-7, B/AC-9 … B/AC-14, B/AC-20, B/AC-21, B/AC-23 … B/AC-27, B/AC-30
 - Files:
-  - create `server/src/modules/brief/constants.ts` — 12,000 / 5,000 / 1,500 tokens; 6 risks, 6 focus items, 3 files; `transportRetries` 2; output limit 4,000; deadline 115 s, which leaves time to save and for the next poll; key name per provider.
+- create `server/src/modules/brief/constants.ts` — 12,000 / 5,000 / 1,500 tokens; 6 risks, 6 focus items, 3 files; `transportRetries` 2; output limit 12,000, which leaves room for models that cannot switch reasoning off; deadline 115 s, which leaves time to save and for the next poll; key name per provider.
   - create `server/src/modules/brief/domain.ts`:
     - `changedRanges(patch)` from the `@@` headers, skipping hunks with no new lines.
     - `parseFileRef(ref)`, `knownRefs(files, blast)`.
@@ -508,23 +520,62 @@ sequenceDiagram
 - Covers: N/AC-1, N/AC-5, B/AC-2
 - Files:
   - modify `client/src/lib/hooks/core.ts` (`:112-118`) — `pullKeys.detail(prId)`, same key value `["pull", prId]`, used by `usePullDetail`.
-  - modify `client/src/lib/hooks/brief.ts` (`:10-23`) — `useRefreshAfterGeneration(prId, state: PrBriefResponse | undefined)`, built like `useRefreshAfterRuns`: a ref keeps the previous state. When `generating` goes from true to false, also after a failure, or a brief with another `generated_at` arrives, invalidate the PR detail, blast radius, prior PRs and intent, and RESET the Smart Diff query. The first state a mounted page receives refreshes nothing.
+- modify `client/src/lib/hooks/brief.ts` (`:10-23`) — `useRefreshAfterGeneration(prId, state: PrBriefResponse | undefined)`, built like `useRefreshAfterRuns`: a ref keeps the previous state. When `generating` goes from true to false, also after a failure, or a brief with another `generated_at` arrives, invalidate the PR detail, blast radius, prior PRs and intent, and RESET the Smart Diff query. The first state a mounted page receives refreshes only when its brief is newer than the loaded PR detail and has another commit (S19).
   - modify `client/src/app/repos/[repoId]/pulls/[number]/_components/OverviewTab/OverviewTab.tsx` (`:17-43`) — call the hook with the brief query's data. New optional prop `filesRefreshing` (default false). `openFile`: a known file opens at once and clears a waiting target; an unknown one shows the message, or, while `filesRefreshing`, is kept in state and decided by an effect when the refresh ends. The newest click wins.
   - modify `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` (`:40`, `:123`, `:151-158`) — take `isFetching` from `usePullDetail` and pass it as `filesRefreshing`; show the error screen only when there is no `pr`.
 - Skills: frontend-ui-architecture, react-best-practices, next-best-practices
 - Rules to honour: query keys come from their hook modules; the waiting target is component state, not an awaited promise, so leaving the page drops it instead of navigating later; no extra error toast; `import type` from shared.
 - Tests (for test-writer):
-  - update `client/src/lib/hooks/brief.test.tsx` → the end of a generation, a failed one, and a brief made in another tab invalidate `["pull", "pr1"]`; the first load and an unchanged poll do not (N/AC-1).
+- update `client/src/lib/hooks/brief.test.tsx` → the end of a generation, a failed one, and a brief made in another tab invalidate `["pull", "pr1"]`; an unchanged poll and a first load with nothing newer do not (N/AC-1).
   - update `OverviewTab.test.tsx` → an unknown file clicked while `filesRefreshing` shows no message; when the new list has it, `onOpenFile` is called once; when it does not, the message appears (N/AC-1, N/AC-5).
   - update `page.test.tsx` → the page shows one file; a generation ends and `GET /pulls/pr1` now returns a second file with the docs role; its focus item opens Files changed with that file expanded, without a reload, also when Files changed was opened before (N/AC-1). A failing background refetch keeps the page (N/AC-1).
 - Acceptance: client typecheck and tests pass; existing cases keep their assertions.
 - Depends on: S12, S16
 
+### S18 Brief without reasoning where the model allows it
+- Package: reviewer-core, server, client (contract copy)
+- Covers: B/AC-15, B/AC-21, B/AC-22, B/AC-26
+- Files:
+- modify `server/src/vendor/shared/adapters.ts` (`:70-73`) and `client/src/vendor/shared/adapters.ts` (`:64-67`) — optional `avoidReasoning?: boolean` on `StructuredRequest`. Best effort: an adapter that cannot do it ignores it.
+- modify `reviewer-core/src/llm/openrouter.ts` (`:28-38`, `:48-61`, `:63-89`, `:174-187`):
+  - Move the `/models` request of `listModels` into one private method that takes an optional signal. The result of `listModels` does not change.
+  - When `req.avoidReasoning` is set and `id` is `openrouter`, find the entry whose `id` equals `req.model`, once, before the attempt loop:
+    - `reasoning` present and `mandatory` not true → send `reasoning: {enabled: false}`;
+    - `mandatory` true and `supported_efforts` contains `low` → send `reasoning: {effort: "low"}`;
+    - anything else (mandatory without `low`, no `reasoning` entry, model not listed, list not loaded) → send no `reasoning` field.
+  - The list is kept in the provider for 6 hours; a failed load is not kept.
+  - The load stops with `req.signal` or after `modelsTimeoutMs`, a new constructor option with the default 5,000. A failed load never fails the generation. An aborted `req.signal` still ends the call through `sendWithRetries`.
+- modify `server/src/modules/brief/service.ts` (`:238-247`) — pass `avoidReasoning: true`.
+- No change in `server/src/adapters/llm/openai.ts` and `anthropic.ts`; both ignore the option. OpenAI has no common "off" value for its reasoning models, so they keep their default within the 12,000 output tokens. The Anthropic adapter never asks for extended thinking. (Inference: from the request bodies in both adapters, not from a live run.)
+- Skills: onion-architecture, zod, frontend-ui-architecture
+- Rules to honour: without `avoidReasoning` there is no `/models` request and the body stays the same, so Intent and reviews do not change; `onAttempt` and `onUsage` count model requests only; a 400 is never repeated; every retry sends the same body.
+- Tests (for test-writer): update `reviewer-core/test/openrouter-single-call.test.ts` (the local server answers `GET /models` apart from the `POST` replies):
+- optional reasoning → one POST with `reasoning: {enabled: false}` (B/AC-15, B/AC-21)
+- mandatory with `low` → `{effort: "low"}`; mandatory without `low`, no `reasoning` entry, model not listed → no `reasoning` field; all return the answer (B/AC-15)
+- `/models` answers 500, or hangs with `modelsTimeoutMs: 50` → one POST without `reasoning`, answer returned (B/AC-26)
+- 429 then valid → two identical bodies; a 400 → one POST and kind `rejected` (B/AC-22)
+- two calls → one `GET /models`; a call without `avoidReasoning` → no GET and no `reasoning` field (B/AC-21)
+- update `server/test/brief-service.test.ts` (`:162-230`) → the one request has `avoidReasoning: true` (B/AC-21).
+- Acceptance: reviewer-core tests and typecheck pass; typecheck passes in server and client; the bodies of Intent and reviews are unchanged.
+- Depends on: S16
+
+### S19 First visit of Overview after a generation
+- Package: client
+- Covers: N/AC-1, N/AC-5
+- Files:
+- modify `client/src/lib/hooks/brief.ts` (`:30-51`) — in `useRefreshAfterGeneration`, when there is no earlier state for this PR, read the cached PR detail with `qc.getQueryState<PrDetail>(pullKeys.detail(prId))`. Run the same refresh as after a generation when all of these hold: the state is not generating and has a brief; `brief.head_sha` is not null and differs from the detail's `head_sha`; `brief.generated_at` is later than the detail's `dataUpdatedAt`. Otherwise do nothing. The signature and the rules for later states stay.
+- Skills: frontend-ui-architecture, react-best-practices
+- Rules to honour: read the cache inside the effect, without new state, props or dependencies; `import type` from shared. A null SHA means the generation had no loaded files, so there is nothing newer to fetch.
+- Tests (for test-writer):
+- update `client/src/lib/hooks/brief.test.tsx` → first state with another commit and a later `generated_at`: the PR is loaded again once; the brief leaves the cache and the hook mounts again: no further load; no load for the same commit, for a null commit, and for a stale brief generated before the detail was loaded (N/AC-1).
+- update `client/src/app/repos/[repoId]/pulls/[number]/page.test.tsx` → the page opens on `tab=diff`; a generation ends meanwhile (new `head_sha`, later `generated_at`, second file with the docs role); the first visit of Overview and a click on its focus item open that file expanded, without a reload and without "File not in this PR's diff" (N/AC-1, N/AC-5).
+- Acceptance: client typecheck and tests pass; `OverviewTab.tsx` and `page.tsx` are unchanged.
+- Depends on: S17
+
 ## Parallel groups
 - Waves 1–3: B1 (S1, S2), B2 (S3, S4), B3 (S9, S10, S11, S12), B4 (S5, S6, S7, S8) — done in `9aad216`.
-- Wave 4: B5 (S13, S14) — edits both `vendor/shared` copies and the schema, so it runs alone. S14 is a small reviewer-core step, added to save a run.
-- Wave 5: B6 (S15, S16) — edits `container.ts`, so it runs alone.
-- Wave 6: B7 (S17) — relies on the behaviour of S16.
+- Waves 4–6: B5 (S13, S14), B6 (S15, S16), B7 (S17) — done in `05acca3`.
+- Wave 7: B8 (S18, S19) — edits both `vendor/shared` copies, so it runs alone. S19 is a small client step, added to save a run. The accepted `Fixes:` follow after this wave, because they touch the same files.
 
 ## Contract & cross-package changes
 - `PrBrief` changes shape: `risks` becomes a flat array; no package uses it today. `error` is an object so the client can take its text from the catalogue (B/AC-8).
@@ -532,17 +583,22 @@ sequenceDiagram
 - reviewer-core gains exports used by the server. The brief spec lists only server and client, but the OpenRouter adapter and the prompt helpers live there. Review behaviour does not change.
 - (rev 2) `PrBrief.head_sha` becomes nullable in both copies. `server` and `client` use it, `mcp` does not. No route is added or changed in shape.
 - (rev 2) reviewer-core exports `BRIEF_SCHEMA_TEXT`; the signature of `fitBriefInput` does not change.
+- (S18) `StructuredRequest.avoidReasoning` is optional and is added to both copies of `adapters.ts`. No API route and no stored data change.
 
 ## Verification commands
 1. `./scripts/verify.sh full reviewer-core server client`
 2. root: `diff server/src/vendor/shared/contracts/brief.ts client/src/vendor/shared/contracts/brief.ts`
 3. server, only on the separate database `devdigest_pr_brief` in the `devdigest-postgres` container (create it and run `CREATE EXTENSION vector` if it does not exist): `DATABASE_URL=postgres://devdigest:devdigest@localhost:5432/devdigest_pr_brief pnpm db:migrate`, then the same prefix with `pnpm db:seed`, twice; `files_sha` of PR 482 is `a1b2c3d4e5f6`.
 4. server: `pnpm lint:arch:routes` — `pulls/routes.ts` is no longer above its baseline.
+5. root, before S18: `curl -s https://openrouter.ai/api/v1/models | jq '.data[] | select(.id=="deepseek/deepseek-v4-flash" or .id=="~deepseek/deepseek-v4-flash-latest") | {id, reasoning}'` — the default model must be listed under its exact id with `mandatory: false`; otherwise S18 sends no `reasoning` field for it and F12 stays open.
+6. After S18, one real generation with the default model: the log record shows `result: ready`, `attempts: 1` and about 1,300 output tokens.
 
 ## Risks
 - Comments that load after the scroll add height above the line — browsers with scroll anchoring correct this; Safari may drift. Check N/AC-2 there.
 - S6 also updates the SHA used by intent staleness and PR status — it is the value the list sync already writes.
-- A model may answer with 4,000 tokens cut off → `invalid_answer`; raise the output limit if the log shows it often.
+- A model that cannot switch reasoning off may still use all 12,000 output tokens → `invalid_answer` with "Retry". The log shows it as `tokens_out` near 12,000; the user can choose another model.
+- (S18) When `/models` cannot be loaded, the default model reasons in that generation, as before. The next generation loads the list again.
+- (S19) `generated_at` comes from the API and `dataUpdatedAt` from the browser. DevDigest runs both on one machine; with different clocks a refresh could be missed or repeated.
 - The running flag assumes one API instance, as `agent_runs` reaping already does.
 - (rev 2) A load that passes the 20 s bound is not cancelled and can still replace the stored files later. The brief keeps the commit of the files it used, so it is marked "Stale" correctly.
 - (rev 2) A brief generated before S16 may carry a commit its files did not belong to and look current. Refreshing it once corrects it.
@@ -558,6 +614,7 @@ sequenceDiagram
 5. Decisions of 2026-12-24 for revision 2 — answered: load files first, nullable `head_sha`, one migration, seed update, replacing stored files, page refresh, schema inside 12,000 tokens, unchanged cut order, retry code stays in reviewer-core.
 6. Time limit for loading the files — answered 2026-12-24: 20 s of the 115 s.
 7. Transaction through the `TransactionRunner` port instead of `db.transaction` in the repository — answered 2026-12-24: the port, as hard rule 6 asks.
+8. Reasoning of the brief model — answered by the live runs of 2026-12-24: off where the model allows it, chosen from `/models`; `low` for a mandatory model that supports it.
 
 None blocks a step.
 
@@ -566,3 +623,4 @@ None blocks a step.
 - Not verified at runtime: SDK abort and retry behaviour, and which element scrolls on the PR page.
 - (rev 2) No existing test covers `OctokitGitHubClient.getPullRequest`; S15 adds one.
 - (rev 2) Not verified at runtime: the 187 tokens of the answer schema, and how fast GitHub's file list follows a push.
+- (S18) Not verified: that the default id `deepseek/deepseek-v4-flash` is listed in `/models` under exactly this id. The live runs used `~deepseek/deepseek-v4-flash-latest`. See verification command 5.
