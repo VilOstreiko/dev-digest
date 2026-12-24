@@ -2,9 +2,12 @@ import { describe, it, expect } from 'vitest';
 import type { Risk } from '@devdigest/shared';
 import {
   changedRanges,
+  describeChangedFiles,
   knownRefs,
   parseFileRef,
   sanitizeAnswer,
+  toBriefResponse,
+  type ChangedFiles,
 } from '../src/modules/brief/domain.js';
 
 const limits = { risks: 6, focus: 6, files: 3 };
@@ -128,5 +131,69 @@ describe('brief domain', () => {
     expect(result.risks.map((r) => r.title)).toEqual(['r3', 'r5', 'r2', 'r6', 'r1', 'r4']);
     expect(result.risks[0]!.file_refs).toEqual(['src/a.ts:10', 'src/a.ts:11', 'src/a.ts:12']);
     expect(result.reviewFocus.map((f) => f.reason)).toEqual(['f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
+  });
+
+  it('returns a brief of an unknown commit as stale and one of the head commit as current', () => {
+    const stored = {
+      content: {
+        summary: 's',
+        risks: [],
+        review_focus: [],
+        intent: null,
+        blast: null,
+        missing: [],
+      },
+      headSha: null,
+      generatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      error: null,
+    };
+
+    expect(toBriefResponse(false, stored, 'sha1').brief).toMatchObject({
+      summary: 's',
+      head_sha: null,
+      stale: true,
+    });
+    expect(toBriefResponse(false, { ...stored, headSha: 'sha1' }, 'sha1').brief).toMatchObject({
+      head_sha: 'sha1',
+      stale: false,
+    });
+  });
+
+  const file = { path: 'src/a.ts', additions: 1, deletions: 0, patch: null };
+  const current: ChangedFiles = {
+    files: [file],
+    filesSha: 'head',
+    headSha: 'head',
+    filesCount: 1,
+  };
+  const entry = (reason: 'missing' | 'outdated' | 'incomplete') => ({
+    kind: 'files',
+    path: null,
+    reason,
+  });
+
+  it.each<[string, Partial<ChangedFiles>, boolean, string | null, object[]]>([
+    ['loaded files of the head commit', {}, true, 'head', []],
+    ['stored files of the head commit', {}, false, 'head', []],
+    ['files of an older commit', { filesSha: 'old' }, false, 'old', [entry('outdated')]],
+    ['files of an unknown commit', { filesSha: null }, false, null, [entry('outdated')]],
+    ['fewer files than the PR has', { filesCount: 3 }, true, 'head', [entry('incomplete')]],
+    [
+      'fewer files of an older commit',
+      { filesSha: 'old', filesCount: 3 },
+      false,
+      'old',
+      [entry('outdated'), entry('incomplete')],
+    ],
+    [
+      'nothing stored and nothing loaded',
+      { files: [], filesSha: 'head', filesCount: 3 },
+      false,
+      null,
+      [entry('missing')],
+    ],
+    ['a PR loaded with no changed files', { files: [], filesCount: 0 }, true, 'head', []],
+  ])('describes %s', (_name, changed, loaded, headSha, missing) => {
+    expect(describeChangedFiles({ ...current, ...changed }, loaded)).toEqual({ headSha, missing });
   });
 });

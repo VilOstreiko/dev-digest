@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRIEF_SCHEMA_TEXT,
   buildBriefMessages,
   fitBriefInput,
   selectDocuments,
@@ -78,7 +79,7 @@ describe('fitBriefInput', () => {
   };
 
   const measure = (fitted: FittedBriefInput) =>
-    fitted.messages.reduce((sum, m) => sum + m.content.length, 0);
+    fitted.messages.reduce((sum, m) => sum + m.content.length, chars(BRIEF_SCHEMA_TEXT));
 
   const full = fitBriefInput(input, Number.MAX_SAFE_INTEGER, chars);
 
@@ -87,6 +88,18 @@ describe('fitBriefInput', () => {
     expect(full.changes).toEqual([]);
     expect(full.messages).toEqual(buildBriefMessages(input));
     expect(fitBriefInput(input, full.tokens, chars).changes).toEqual([]);
+  });
+
+  it('cuts the last document first when the messages fit the limit but the schema does not', () => {
+    const limit = full.tokens - 1;
+    const messagesAlone = full.messages.reduce((sum, m) => sum + chars(m.content), 0);
+    expect(messagesAlone).toBeLessThanOrEqual(limit);
+
+    const fitted = fitBriefInput(input, limit, chars);
+
+    expect(fitted.input).toEqual({ ...input, documents: documents.slice(0, 2) });
+    expect(fitted.changes).toEqual([{ kind: 'document', path: 'd3.md', reason: 'left_out' }]);
+    expect(measure(fitted)).toBeLessThanOrEqual(limit);
   });
 
   it('starts each cut only after the previous one is used up, and reports it', () => {
@@ -159,7 +172,10 @@ describe('fitBriefInput', () => {
 
     const fitted = fitBriefInput(huge, 12_000, approx);
 
-    const total = fitted.messages.reduce((sum, m) => sum + approx(m.content), 0);
+    const total = fitted.messages.reduce(
+      (sum, m) => sum + approx(m.content),
+      approx(BRIEF_SCHEMA_TEXT),
+    );
     expect(total).toBeLessThanOrEqual(12_000);
     expect(fitted.tokens).toBe(total);
     expect(fitted.changes.map((c) => c.kind)).toEqual(

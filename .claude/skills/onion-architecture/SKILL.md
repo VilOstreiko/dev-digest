@@ -2,14 +2,14 @@
 name: onion-architecture
 description: Enforces Onion Architecture (ports & adapters, inward-only dependencies) in the DevDigest backend — server/ (Fastify 5, Drizzle ORM, zod, Postgres, octokit/openai/anthropic/simple-git adapters, hand-written DI container) and reviewer-core/. Use whenever writing, moving or reviewing backend code — a new module, route, service/use case, repository, adapter, port, mapper, transaction or domain error — and whenever the question is "where should this go", "can this import that", "should the route query the DB", "how do I inject this", or a backend PR needs a layering review, even if the user never says "onion" or "architecture". Not for the Next.js client (use frontend-ui-architecture).
 metadata:
-  version: 2.0.4
-  updated: 2026-11-27
+  version: 2.0.5
+  updated: 2026-12-24
   scope: server/, reviewer-core/
 ---
 
 # Onion Architecture — DevDigest backend
 
-Version 2.0.4. Changelog and every source behind these rules: [README.md](README.md).
+Version 2.0.5. Changelog and every source behind these rules: [README.md](README.md).
 
 ## Why this exists
 
@@ -69,9 +69,7 @@ and don't add any of them speculatively:
 
 | Building block | Create in | Shape |
 |---|---|---|
-| `Tx`, `DbExecutor` types | `src/db/client.ts` | [transactions.md](references/transactions.md) |
-| `TransactionRunner<R>` port, `Clock`/`IdGenerator`/`RunEvents` ports | `src/platform/ports.ts` (new file) | [transactions.md](references/transactions.md), [application-and-ports.md](references/application-and-ports.md) |
-| `DrizzleTransactionRunner` | `src/db/transaction-runner.ts` (new file) | [transactions.md](references/transactions.md) |
+| `Clock`/`IdGenerator`/`RunEvents` ports | `src/platform/ports.ts` | [application-and-ports.md](references/application-and-ports.md) |
 | `DomainError` and its kinds (`NotFound`, `Conflict`, …) + their HTTP mapping | `src/platform/errors.ts`, error handler in `src/app.ts` | [errors.md](references/errors.md) |
 | `modules/<m>/ports.ts`, `modules/<m>/domain.ts` | per module | [application-and-ports.md](references/application-and-ports.md), [domain.md](references/domain.md) |
 | Service getters on `Container` (`agentsService`, …) | `src/platform/container.ts` | [composition-root.md](references/composition-root.md) |

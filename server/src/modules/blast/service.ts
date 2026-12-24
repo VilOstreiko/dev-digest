@@ -20,6 +20,7 @@ import type {
   BlastEvents,
   BlastIndexPort,
   BlastPull,
+  BlastPullFileRow,
   BlastRepositoryPort,
   FileHistoryPort,
   SymbolExtractor,
@@ -51,11 +52,13 @@ export class BlastService {
     workspaceId: string,
     prId: string,
     events: BlastEvents,
+    files?: BlastPullFileRow[],
   ): Promise<BlastRadiusResponse> {
     const pull = await this.loadPull(workspaceId, prId);
-    const paths = pull.files.map((f) => f.path);
+    const changed = files ?? pull.files;
+    const paths = changed.map((f) => f.path);
     const result = await this.index.blast(pull.repoId, paths, {
-      changedLines: changedLinesByFile(pull.files),
+      changedLines: changedLinesByFile(changed),
     });
     const hasData = result.factsByFile !== undefined;
     const reason = result.degraded ? (result.reason ?? null) : null;
@@ -72,7 +75,7 @@ export class BlastService {
         rankByFile,
       );
 
-      const sourceFiles = pull.files.filter((f) => hasSourceExt(f.path));
+      const sourceFiles = changed.filter((f) => hasSourceExt(f.path));
       const extracted: Record<string, string[]> = {};
       for (const f of sourceFiles) {
         const source = addedSource(f.patch);

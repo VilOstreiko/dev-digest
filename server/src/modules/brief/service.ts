@@ -14,10 +14,12 @@ import {
   type BriefPromptDocument,
 } from '@devdigest/reviewer-core';
 import { ConfigError, NotFoundError } from '../../platform/errors.js';
+import { withTimeout } from '../../platform/resilience.js';
 import {
   BRIEF_ANSWER_LIMITS,
   BRIEF_DEADLINE_MS,
   BRIEF_DOCUMENT_TOKENS,
+  BRIEF_FILES_LOAD_MS,
   BRIEF_KEY_NAMES,
   BRIEF_LOGGED_REFERENCE_CHARS,
   BRIEF_MAX_INPUT_TOKENS,
@@ -27,6 +29,7 @@ import {
 import {
   BriefDeadlineError,
   changedRanges,
+  describeChangedFiles,
   InvalidAnswerError,
   knownRefs,
   mergeInputChanges,
@@ -40,9 +43,11 @@ import type {
   BriefModel,
   BriefModelResolver,
   BriefPull,
+  BriefPullFile,
   BriefRepositoryPort,
   DocumentsPort,
   IntentPort,
+  RefreshFilesPort,
   RoleClassifier,
   TokenCounter,
 } from './ports.js';
@@ -59,6 +64,7 @@ interface Usage {
 
 interface Generation {
   content: BriefContent;
+  headSha: string | null;
   dropped: string[];
 }
 
@@ -72,6 +78,7 @@ export class BriefService {
 
   constructor(
     private repo: BriefRepositoryPort,
+    private refreshFiles: RefreshFilesPort,
     private loadIntent: IntentPort,
     private loadBlast: BlastPort,
     private loadDocuments: DocumentsPort,
@@ -79,6 +86,7 @@ export class BriefService {
     private resolveModel: BriefModelResolver,
     private countTokens: TokenCounter,
     private deadlineMs: number = BRIEF_DEADLINE_MS,
+    private filesLoadMs: number = BRIEF_FILES_LOAD_MS,
   ) {}
 
   async get(workspaceId: string, prId: string): Promise<PrBriefResponse> {
@@ -129,7 +137,7 @@ export class BriefService {
     let result: PrBriefError['code'] | 'ready' = 'ready';
     let errorName: string | null = null;
     try {
-      const { content, dropped } = await Promise.race([
+      const { content, headSha, dropped } = await Promise.race([
         this.generate(pull, controller.signal, usage, events),
         expired,
       ]);
@@ -139,7 +147,7 @@ export class BriefService {
           references: dropped.map((ref) => ref.slice(0, BRIEF_LOGGED_REFERENCE_CHARS)),
         });
       }
-      await this.repo.saveBrief(pull.id, content, pull.headSha, new Date());
+      await this.repo.saveBrief(pull.id, content, headSha, new Date());
     } catch (err) {
       const error = this.toError(err, controller.signal, usage);
       result = error.code;
@@ -189,13 +197,15 @@ export class BriefService {
     usage.provider = provider;
     usage.model = model;
 
-    const [pullFiles, intent, blast, documents] = await Promise.all([
-      this.repo.getFiles(pull.id),
-      this.intentFact(pull),
-      this.blastFact(pull, events),
-      this.documentFacts(pull),
+    const loaded = await this.loadFiles(pull, events);
+    const current = (await this.repo.getPull(pull.workspaceId, pull.id)) ?? pull;
+    const changed = await this.repo.getChangedFiles(pull.id);
+    const [intent, blast, documents] = await Promise.all([
+      this.intentFact(current),
+      this.blastFact(current, changed.files, events),
+      this.documentFacts(current),
     ]);
-    const files = pullFiles.map((f) => ({
+    const files = changed.files.map((f) => ({
       path: f.path,
       role: this.classify(f.path),
       additions: f.additions,
@@ -203,14 +213,15 @@ export class BriefService {
       ranges: changedRanges(f.patch),
     }));
     const inputs: BriefInput[] = [...intent.missing, ...blast.missing, ...documents.missing];
-    if (!pull.body?.trim()) inputs.push({ kind: 'description', path: null, reason: 'missing' });
-    if (files.length === 0) inputs.push({ kind: 'files', path: null, reason: 'missing' });
+    if (!current.body?.trim()) inputs.push({ kind: 'description', path: null, reason: 'missing' });
+    const source = describeChangedFiles(changed, loaded);
+    inputs.push(...source.missing);
 
     const selected = selectDocuments(documents.value, BRIEF_DOCUMENT_TOKENS, this.countTokens);
     const fitted = fitBriefInput(
       {
-        title: pull.title,
-        description: pull.body,
+        title: current.title,
+        description: current.body,
         intent: intent.value,
         blast: blast.value,
         files,
@@ -264,8 +275,22 @@ export class BriefService {
         blast: fitted.input.blast,
         missing: [...inputs, ...mergeInputChanges(selected.changes, fitted.changes)],
       },
+      headSha: source.headSha,
       dropped: sanitized.dropped,
     };
+  }
+
+  private async loadFiles(pull: BriefPull, events: BriefEvents): Promise<boolean> {
+    try {
+      await withTimeout(this.refreshFiles(pull.workspaceId, pull.id), this.filesLoadMs);
+      return true;
+    } catch (err) {
+      events.info('pr brief files not loaded', {
+        pr_id: pull.id,
+        error_name: err instanceof Error ? err.name : null,
+      });
+      return false;
+    }
   }
 
   private async intentFact(pull: BriefPull): Promise<Fact<Intent | null>> {
@@ -286,13 +311,17 @@ export class BriefService {
     }
   }
 
-  private async blastFact(pull: BriefPull, events: BriefEvents): Promise<Fact<BlastRadius | null>> {
+  private async blastFact(
+    pull: BriefPull,
+    files: BriefPullFile[],
+    events: BriefEvents,
+  ): Promise<Fact<BlastRadius | null>> {
     const absent: Fact<null> = {
       value: null,
       missing: [{ kind: 'blast', path: null, reason: 'missing' }],
     };
     try {
-      const response = await this.loadBlast(pull.workspaceId, pull.id, events);
+      const response = await this.loadBlast(pull.workspaceId, pull.id, events, files);
       const partial = response.reason === 'index_partial';
       if (response.degraded && !partial) return absent;
       const { changed_symbols, downstream, summary } = response;

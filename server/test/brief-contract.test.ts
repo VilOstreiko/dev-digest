@@ -63,6 +63,7 @@ describe('brief contracts', () => {
     };
 
     expect(PrBrief.safeParse(brief).success).toBe(true);
+    expect(PrBrief.safeParse({ ...brief, head_sha: null, stale: true }).success).toBe(true);
     expect(PrBrief.safeParse({ ...brief, summary: '' }).success).toBe(false);
   });
 });

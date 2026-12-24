@@ -6,9 +6,15 @@ import type {
   PrIntentRecord,
   SmartDiffRole,
 } from '@devdigest/shared';
-import type { BriefContent, BriefDocument, BriefPullFile, StoredBrief } from './domain.js';
+import type {
+  BriefContent,
+  BriefDocument,
+  BriefPullFile,
+  ChangedFiles,
+  StoredBrief,
+} from './domain.js';
 
-export type { BriefContent, BriefDocument, BriefPullFile, StoredBrief };
+export type { BriefContent, BriefDocument, BriefPullFile, ChangedFiles, StoredBrief };
 
 export interface BriefPull {
   id: string;
@@ -21,9 +27,14 @@ export interface BriefPull {
 
 export interface BriefRepositoryPort {
   getPull(workspaceId: string, prId: string): Promise<BriefPull | undefined>;
-  getFiles(prId: string): Promise<BriefPullFile[]>;
+  getChangedFiles(prId: string): Promise<ChangedFiles>;
   get(prId: string): Promise<StoredBrief | undefined>;
-  saveBrief(prId: string, content: BriefContent, headSha: string, generatedAt: Date): Promise<void>;
+  saveBrief(
+    prId: string,
+    content: BriefContent,
+    headSha: string | null,
+    generatedAt: Date,
+  ): Promise<void>;
   saveError(prId: string, error: PrBriefError): Promise<void>;
 }
 
@@ -40,7 +51,10 @@ export type BlastPort = (
   workspaceId: string,
   prId: string,
   events: BriefEvents,
+  files: BriefPullFile[],
 ) => Promise<BlastRadiusResponse>;
+
+export type RefreshFilesPort = (workspaceId: string, prId: string) => Promise<unknown>;
 
 export type DocumentsPort = (workspaceId: string, repoId: string) => Promise<BriefDocument[]>;
 

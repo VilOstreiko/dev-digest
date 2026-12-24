@@ -72,6 +72,22 @@ d('Testcontainers: pg + pgvector', () => {
     const ws = await pg.handle.db.select().from(t.workspaces);
     expect(ws.filter((w) => w.name === 'default')).toHaveLength(1);
   });
+
+  it('re-seeding fills the files commit of the demo PR only while its head is the demo one', async () => {
+    const { db } = pg.handle;
+    await seed(db);
+    const demo = eq(t.pullRequests.number, 482);
+    const filesSha = async () =>
+      (await db.select().from(t.pullRequests).where(demo))[0]!.filesSha;
+
+    await db.update(t.pullRequests).set({ filesSha: null }).where(demo);
+    await seed(db);
+    expect(await filesSha()).toBe('a1b2c3d4e5f6');
+
+    await db.update(t.pullRequests).set({ filesSha: null, headSha: 'moved' }).where(demo);
+    await seed(db);
+    expect(await filesSha()).toBeNull();
+  });
 });
 
 d('Testcontainers: DB-backed routes via app.inject', () => {

@@ -53,6 +53,9 @@ import { BriefRepository } from '../modules/brief/repository.js';
 import { BriefService } from '../modules/brief/service.js';
 import { classifyPath } from '../modules/smart-diff/domain.js';
 import { SMART_DIFF_OPTIONS } from '../modules/smart-diff/constants.js';
+import { PullsRepository } from '../modules/pulls/repository.js';
+import { PullsService } from '../modules/pulls/service.js';
+import { DrizzleTransactionRunner } from '../db/transaction-runner.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -106,6 +109,7 @@ export class Container {
   private _blastService?: BlastService;
   private _projectContextService?: ProjectContextService;
   private _briefService?: BriefService;
+  private _pullsService?: PullsService;
   private _priceBook?: PriceBook;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
@@ -173,6 +177,14 @@ export class Container {
     }));
   }
 
+  get pullsService(): PullsService {
+    return (this._pullsService ??= new PullsService(
+      new PullsRepository(this.db),
+      new DrizzleTransactionRunner(this.db, (exec) => new PullsRepository(exec)),
+      async (repo, number) => (await this.github()).getPullRequest(repo, number),
+    ));
+  }
+
   get smartDiffService(): SmartDiffService {
     return (this._smartDiffService ??= new SmartDiffService(new SmartDiffRepository(this.db)));
   }
@@ -202,8 +214,10 @@ export class Container {
   get briefService(): BriefService {
     return (this._briefService ??= new BriefService(
       new BriefRepository(this.db),
+      (workspaceId, prId) => this.pullsService.refreshDetail(workspaceId, prId),
       (workspaceId, prId) => this.intentService.get(workspaceId, prId),
-      (workspaceId, prId, events) => this.blastService.getBlastRadius(workspaceId, prId, events),
+      (workspaceId, prId, events, files) =>
+        this.blastService.getBlastRadius(workspaceId, prId, events, files),
       (workspaceId, repoId) =>
         this.projectContextService.documentsForEnabledAgents(workspaceId, repoId),
       (path) => classifyPath(path, SMART_DIFF_OPTIONS.rules, SMART_DIFF_OPTIONS.fallbackRole),

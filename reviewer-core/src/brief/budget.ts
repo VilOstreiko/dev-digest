@@ -1,10 +1,15 @@
 import type { BlastRadius, BriefInput, ChatMessage } from '@devdigest/shared';
+import { toJsonSchema } from '../llm/structured.js';
 import {
+  BriefAnswer,
+  BRIEF_SCHEMA_NAME,
   buildBriefMessages,
   type BriefPromptDocument,
   type BriefPromptFile,
   type BriefPromptInput,
 } from './brief-prompt.js';
+
+export const BRIEF_SCHEMA_TEXT = JSON.stringify(toJsonSchema(BriefAnswer, BRIEF_SCHEMA_NAME));
 
 export type CountTokens = (text: string) => number;
 
@@ -110,15 +115,17 @@ export function fitBriefInput(
   count: CountTokens,
 ): FittedBriefInput {
   const changes: BriefInput[] = [];
+  const schemaTokens = count(BRIEF_SCHEMA_TEXT);
+  const measure = (next: ChatMessage[]) => schemaTokens + countMessages(next, count);
   let current = input;
   let messages = buildBriefMessages(current);
-  let tokens = countMessages(messages, count);
+  let tokens = measure(messages);
 
   const fits = () => tokens <= maxTokens;
   const apply = (next: BriefPromptInput) => {
     current = next;
     messages = buildBriefMessages(current);
-    tokens = countMessages(messages, count);
+    tokens = measure(messages);
   };
   const report = (change: BriefInput) => {
     const known = changes.some(
@@ -132,7 +139,7 @@ export function fitBriefInput(
     let high = available;
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
-      if (countMessages(buildBriefMessages(at(middle)), count) <= maxTokens) high = middle;
+      if (measure(buildBriefMessages(at(middle))) <= maxTokens) high = middle;
       else low = middle + 1;
     }
     apply(at(low));
@@ -175,7 +182,7 @@ export function fitBriefInput(
       const text = truncateToTokens(description, room, count);
       if (!text.trim()) break;
       const next = { ...current, description: text };
-      const over = countMessages(buildBriefMessages(next), count) - maxTokens;
+      const over = measure(buildBriefMessages(next)) - maxTokens;
       if (over <= 0) {
         kept = text;
         apply(next);

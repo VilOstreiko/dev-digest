@@ -234,7 +234,7 @@ export const PrBrief = z.object({
   intent: Intent.nullable(),
   blast: BlastRadius.nullable(),
   missing: z.array(BriefInput),
-  head_sha: z.string(),
+  head_sha: z.string().nullable(),
   stale: z.boolean(),
   generated_at: z.string(),
   history: PrHistory.optional(),

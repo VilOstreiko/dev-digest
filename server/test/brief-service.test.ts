@@ -14,8 +14,10 @@ import type {
   BriefPull,
   BriefPullFile,
   BriefRepositoryPort,
+  ChangedFiles,
   DocumentsPort,
   IntentPort,
+  RefreshFilesPort,
   StoredBrief,
 } from '../src/modules/brief/ports.js';
 
@@ -74,7 +76,9 @@ const goodLlm = () => new MockLLMProvider('openai', { structured: ANSWER });
 interface Options {
   pull?: Partial<BriefPull>;
   files?: BriefPullFile[];
+  changed?: Partial<ChangedFiles>;
   stored?: StoredBrief;
+  refresh?: RefreshFilesPort;
   intent?: IntentPort;
   blast?: BlastPort;
   documents?: DocumentsPort;
@@ -97,7 +101,16 @@ function makeService(opts: Options = {}) {
   if (opts.stored) rows.set(pull.id, opts.stored);
   const repo: BriefRepositoryPort = {
     getPull: async () => ({ ...pull }),
-    getFiles: async () => opts.files ?? FILES,
+    getChangedFiles: async () => {
+      const files = opts.files ?? FILES;
+      return {
+        files,
+        filesSha: pull.headSha,
+        headSha: pull.headSha,
+        filesCount: files.length,
+        ...opts.changed,
+      };
+    },
     get: async (id) => rows.get(id),
     saveBrief: async (id, content, headSha, generatedAt) => {
       rows.set(id, { content, headSha, generatedAt, error: null });
@@ -114,6 +127,7 @@ function makeService(opts: Options = {}) {
   const llm = opts.llm ?? goodLlm();
   const service = new BriefService(
     repo,
+    opts.refresh ?? (async () => undefined),
     opts.intent ?? (async () => INTENT),
     opts.blast ?? (async () => BLAST),
     opts.documents ??
@@ -270,6 +284,142 @@ describe('BriefService generation', () => {
   });
 });
 
+const unreachable: RefreshFilesPort = async () => {
+  throw new Error('GITHUB_RESPONSE_TEXT');
+};
+
+const emptyAnswerLlm = () =>
+  new MockLLMProvider('openai', {
+    structured: { summary: 'Still a brief', risks: [], review_focus: [] },
+  });
+
+const filesEntry = (reason: 'missing' | 'outdated' | 'incomplete') => ({
+  kind: 'files',
+  path: null,
+  reason,
+});
+
+describe('BriefService changed files', () => {
+  it('loads the files first and builds the brief from the loaded ones and their commit', async () => {
+    const fresh: BriefPullFile = {
+      path: 'src/backoff.ts',
+      additions: 2,
+      deletions: 0,
+      patch: '@@ -0,0 +1,2 @@\n+export const delay = 1;\n+export const max = 2;',
+    };
+    const changed: Partial<ChangedFiles> = { files: FILES, filesSha: 'sha1' };
+    const given: BriefPullFile[][] = [];
+    const llm = new GatedLLM('openai', { structured: ANSWER });
+    const harness = makeService({
+      llm,
+      changed,
+      refresh: async () => {
+        harness.pull.headSha = 'sha2';
+        Object.assign(changed, { files: [fresh], filesSha: 'sha2' });
+      },
+      blast: async (_ws, _pr, _events, files) => {
+        given.push(files);
+        return BLAST;
+      },
+    });
+
+    await harness.start();
+    await vi.waitFor(() => expect(llm.started.length).toBeGreaterThan(0));
+    llm.release();
+    await harness.settled();
+
+    expect(given).toEqual([[fresh]]);
+    expect(llm.started[0]!.messages.map((m) => m.content).join('\n')).toContain('src/backoff.ts');
+    const { brief } = await harness.get();
+    expect(brief).toMatchObject({ head_sha: 'sha2', stale: false, missing: [] });
+  });
+
+  it.each<[string, Partial<ChangedFiles>, string | null, boolean, object[]]>([
+    ['of the head commit', {}, 'sha1', false, []],
+    ['of an older commit', { filesSha: 'sha0' }, 'sha0', true, [filesEntry('outdated')]],
+    ['of an unknown commit', { filesSha: null }, null, true, [filesEntry('outdated')]],
+    ['absent', { files: [], filesCount: 0 }, null, true, [filesEntry('missing')]],
+  ])(
+    'continues when the load fails and the stored files are %s',
+    async (_name, changed, headSha, stale, missing) => {
+      const { start, get, settled, records } = makeService({
+        changed,
+        refresh: unreachable,
+        llm: emptyAnswerLlm(),
+      });
+
+      await start();
+      await settled();
+
+      const { brief, error } = await get();
+      expect(error).toBeNull();
+      expect(brief).toMatchObject({ summary: 'Still a brief', head_sha: headSha, stale, missing });
+      const notLoaded = records.filter((r) => r.message === 'pr brief files not loaded');
+      expect(notLoaded.map((r) => r.data)).toEqual([{ pr_id: 'pr-1', error_name: 'Error' }]);
+      expect(JSON.stringify(records)).not.toContain('GITHUB_RESPONSE_TEXT');
+      expect(JSON.stringify(records)).not.toContain('DESCRIPTION_TEXT');
+    },
+  );
+
+  it('names the changed files as incomplete when only 100 of 250 are loaded', async () => {
+    const files = Array.from({ length: 100 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      additions: 1,
+      deletions: 0,
+      patch: null,
+    }));
+    const { start, get, settled } = makeService({
+      files,
+      changed: { filesCount: 250 },
+      llm: emptyAnswerLlm(),
+    });
+
+    await start();
+    await settled();
+
+    expect((await get()).brief).toMatchObject({
+      head_sha: 'sha1',
+      stale: false,
+      missing: [filesEntry('incomplete')],
+    });
+  });
+
+  it('gives up on a load after 20 s and calls the model with the stored files', async () => {
+    vi.useFakeTimers();
+    const llm = new GatedLLM('openai', { structured: ANSWER });
+    const { start, get } = makeService({ llm, refresh: () => new Promise<never>(() => {}) });
+
+    await start();
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(llm.started).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(llm.started).toHaveLength(1);
+    expect(llm.started[0]!.messages.map((m) => m.content).join('\n')).toContain('src/retry.ts');
+    llm.release();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const result = await get();
+    expect(result).toMatchObject({ generating: false, error: null });
+    expect(result.brief).toMatchObject({ summary: ANSWER.summary, head_sha: 'sha1' });
+  });
+
+  it('does not report a missing GitHub token as a missing model key', async () => {
+    const { start, get, settled, finished } = makeService({
+      refresh: async () => {
+        throw new ConfigError('GITHUB_TOKEN is not configured');
+      },
+    });
+
+    await start();
+    await settled();
+
+    const { brief, error } = await get();
+    expect(error).toBeNull();
+    expect(brief?.summary).toBe(ANSWER.summary);
+    expect(finished()[0]!.data).toMatchObject({ result: 'ready' });
+  });
+});
+
 describe('BriefService with unavailable inputs', () => {
   const failing = async () => {
     throw new Error('unavailable');
@@ -283,8 +433,8 @@ describe('BriefService with unavailable inputs', () => {
         blast: async () => ({
           ...BLAST,
           degraded: true,
-          reason: 'repo_not_indexed',
-          index_status: null,
+          reason: 'no_data',
+          index_status: 'none',
         }),
       },
       [
@@ -319,7 +469,13 @@ describe('BriefService with unavailable inputs', () => {
     ],
     [
       'an empty description and no files',
-      { pull: { body: '  ' }, files: [] },
+      {
+        pull: { body: '  ' },
+        files: [],
+        refresh: async () => {
+          throw new Error('unavailable');
+        },
+      },
       [
         { kind: 'description', path: null, reason: 'missing' },
         { kind: 'files', path: null, reason: 'missing' },
@@ -439,6 +595,13 @@ describe('BriefService failures', () => {
   it.each<[string, (hang: () => Promise<never>) => Options]>([
     ['the model call', (hang) => ({ llm: Object.assign(goodLlm(), { completeStructured: hang }) })],
     ['collecting the facts', (hang) => ({ blast: hang })],
+    [
+      'loading the files and then the model call',
+      (hang) => ({
+        refresh: hang,
+        llm: Object.assign(goodLlm(), { completeStructured: hang }),
+      }),
+    ],
   ])('ends within 120 s when %s hangs', async (_name, options) => {
     vi.useFakeTimers();
     const hang = () => new Promise<never>(() => {});

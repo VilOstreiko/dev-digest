@@ -62,7 +62,36 @@ const PR = {
 
 const scrolled: Element[] = [];
 
+const DOC_FILE = {
+  path: "docs/limits.md",
+  additions: 1,
+  deletions: 0,
+  patch: "@@ -1,0 +3,1 @@\n+documented limit",
+};
+
+const groupOf = (role: string, path: string) => ({
+  role,
+  files: [{ path, additions: 1, deletions: 0, finding_lines: [] }],
+});
+
+const server = {
+  pr: (): unknown => PR,
+  brief: makeResponse(),
+  groups: [] as ReturnType<typeof groupOf>[],
+};
+
+function finishGeneration() {
+  server.pr = () => ({ ...PR, files_count: 2, files: [...PR.files, DOC_FILE] });
+  server.groups = [groupOf("core", "src/limit.ts"), groupOf("docs", DOC_FILE.path)];
+  server.brief = makeResponse({
+    brief: makeBrief({ review_focus: [{ file: DOC_FILE.path, line: 3, reason: "Documented." }] }),
+  });
+}
+
 beforeEach(() => {
+  server.pr = () => PR;
+  server.brief = makeResponse({ brief: makeBrief() });
+  server.groups = [];
   vi.useFakeTimers();
   nav.state.query = "";
   scrolled.length = 0;
@@ -74,8 +103,8 @@ beforeEach(() => {
     .mockImplementation(
       fakeGet({
         "/repos/repo1/pulls": () => [PR],
-        "/pulls/pr1": () => PR,
-        "/pulls/pr1/brief": () => makeResponse({ brief: makeBrief() }),
+        "/pulls/pr1": () => server.pr(),
+        "/pulls/pr1/brief": () => server.brief,
         "/pulls/pr1/reviews": () => [],
         "/pulls/pr1/runs": () => [],
         "/pulls/pr1/runs/active": () => [],
@@ -93,7 +122,7 @@ beforeEach(() => {
         }),
         "/pulls/pr1/history": () => ({ history: [], degraded: false, reason: null }),
         "/pulls/pr1/smart-diff": () => ({
-          groups: [],
+          groups: server.groups,
           split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
         }),
         "/agents": () => [],
@@ -142,5 +171,81 @@ describe("PR page navigation from the brief", () => {
     await click(/Files changed/);
     expect(screen.getByText("limited line")).toBeInTheDocument();
     expect(scrolled).toHaveLength(2);
+  });
+});
+
+describe("PR page after a generation", () => {
+  it.each([
+    ["was not opened before", false],
+    ["was opened before", true],
+  ])(
+    "opens a file the generation loaded, expanded, when Files changed %s",
+    async (_case, openedBefore) => {
+      server.brief = makeResponse({ generating: true });
+      server.groups = [groupOf("core", "src/limit.ts")];
+      renderWithProviders(<PRDetailPage />, messages);
+      await settle();
+      if (openedBefore) {
+        await click(/Files changed/);
+        expect(screen.getByText("limited line")).toBeInTheDocument();
+        expect(screen.queryByText("docs/limits.md")).not.toBeInTheDocument();
+        await click(/Overview/);
+      }
+
+      finishGeneration();
+      await tick(3_000);
+      await settle();
+      await click("docs/limits.md:3");
+
+      expect(nav.state.query).toContain("tab=diff");
+      expect(screen.getByText("documented limit")).toBeInTheDocument();
+      expect(scrolled.at(-1)).toHaveTextContent("documented limit");
+    },
+  );
+
+  it("waits for the new file list when the file is clicked while the page loads it", async () => {
+    server.brief = makeResponse({ generating: true });
+    renderWithProviders(<PRDetailPage />, messages);
+    await settle();
+
+    finishGeneration();
+    const loaded = server.pr();
+    let deliver = () => {};
+    const pending = new Promise((resolve) => {
+      deliver = () => resolve(loaded);
+    });
+    server.pr = () => pending;
+    await tick(3_000);
+    await settle();
+    await click("docs/limits.md:3");
+
+    expect(nav.state.query).not.toContain("tab=diff");
+    expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
+
+    await act(async () => deliver());
+    await settle();
+
+    expect(nav.state.query).toContain("tab=diff");
+    expect(screen.getByText("documented limit")).toBeInTheDocument();
+    expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
+  });
+
+  it("keeps the page when loading the PR again fails", async () => {
+    server.brief = makeResponse({ generating: true });
+    renderWithProviders(<PRDetailPage />, messages);
+    await settle();
+    expect(screen.getByText("Rate limit logins")).toBeInTheDocument();
+
+    const failingLoad = vi.fn(() => Promise.reject(new Error("GitHub is down")));
+    server.pr = failingLoad;
+    server.brief = makeResponse({ brief: makeBrief() });
+    await tick(3_000);
+    await settle();
+
+    expect(failingLoad).toHaveBeenCalled();
+    expect(screen.getByText("Rate limit logins")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load this pull request")).not.toBeInTheDocument();
+    await click("src/limit.ts:12");
+    expect(screen.getByText("limited line")).toBeInTheDocument();
   });
 });

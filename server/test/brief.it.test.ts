@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { LLMProvider, StructuredRequest, StructuredResult } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -9,6 +10,7 @@ import * as t from '../src/db/schema.js';
 import {
   MockEmbedder,
   MockGitClient,
+  MockGitHubClient,
   MockLLMProvider,
   MockSecretsProvider,
 } from '../src/adapters/mocks.js';
@@ -20,6 +22,7 @@ const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
 class ScriptedLLM extends MockLLMProvider {
   public models: string[] = [];
+  public inputs: string[] = [];
   public summary = 'First brief';
   private gate: Promise<void> = Promise.resolve();
 
@@ -33,6 +36,7 @@ class ScriptedLLM extends MockLLMProvider {
 
   override async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.models.push(req.model);
+    this.inputs.push(req.messages.map((m) => m.content).join('\n'));
     await this.gate;
     return new MockLLMProvider('openai', {
       structured: {
@@ -58,7 +62,7 @@ d('brief routes (Testcontainers pg)', () => {
   let foreignPrId: string;
   const apps: FastifyInstance[] = [];
 
-  const makeApp = async (llm?: LLMProvider) => {
+  const makeApp = async (llm?: LLMProvider, github?: MockGitHubClient) => {
     const app = await buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
       db: pg.handle.db,
@@ -67,6 +71,7 @@ d('brief routes (Testcontainers pg)', () => {
         git: new MockGitClient(),
         secrets: new MockSecretsProvider(),
         ...(llm ? { llm: { openrouter: llm } } : {}),
+        ...(github ? { github } : {}),
       },
     });
     apps.push(app);
@@ -90,6 +95,7 @@ d('brief routes (Testcontainers pg)', () => {
         branch: 'feat/retries',
         base: 'main',
         headSha: 'sha-1',
+        filesSha: 'sha-1',
         body: 'Adds a retry loop.',
       })
       .returning();
@@ -205,6 +211,48 @@ d('brief routes (Testcontainers pg)', () => {
 
     release();
     expect((await settled(app)).brief.summary).toBe('Third brief');
+  });
+
+  it('loads a newer commit from GitHub, replaces the stored files and builds the brief from it', async () => {
+    const db = pg.handle.db;
+    const [ws] = await db.select().from(t.workspaces).where(eq(t.workspaces.name, 'default'));
+    const { prId: movedId } = await insertPull(ws!.id, 'moved');
+    const patch = '@@ -1,2 +1,3 @@\n const a = 1;\n+const retries = 3;\n export {};';
+    const llm = new ScriptedLLM();
+    const app = await makeApp(
+      llm,
+      new MockGitHubClient({
+        detail: {
+          head_sha: 'sha-2',
+          files_count: 2,
+          files: [
+            { path: 'src/backoff.ts', additions: 1, deletions: 0, patch },
+            { path: 'src/retry.ts', additions: 1, deletions: 0, patch },
+          ],
+        },
+      }),
+    );
+    const url = `/pulls/${movedId}/brief`;
+
+    expect((await app.inject({ method: 'POST', url })).statusCode).toBe(202);
+    const body = await vi.waitFor(
+      async () => {
+        const current = (await app.inject({ method: 'GET', url })).json();
+        expect(current.generating).toBe(false);
+        return current;
+      },
+      { timeout: 10_000 },
+    );
+
+    expect(body.error).toBeNull();
+    expect(body.brief).toMatchObject({ head_sha: 'sha-2', stale: false });
+    expect(body.brief.missing.filter((m: { kind: string }) => m.kind === 'files')).toEqual([]);
+    expect(llm.inputs).toHaveLength(1);
+    expect(llm.inputs[0]).toContain('src/backoff.ts');
+    const [stored] = await db.select().from(t.pullRequests).where(eq(t.pullRequests.id, movedId));
+    expect(stored).toMatchObject({ headSha: 'sha-2', filesSha: 'sha-2' });
+    const files = await db.select().from(t.prFiles).where(eq(t.prFiles.prId, movedId));
+    expect(files.map((f) => f.path).sort()).toEqual(['src/backoff.ts', 'src/retry.ts']);
   });
 
   it('names the missing API key and keeps the previous brief', async () => {

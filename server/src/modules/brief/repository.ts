@@ -7,6 +7,7 @@ import type {
   BriefPull,
   BriefPullFile,
   BriefRepositoryPort,
+  ChangedFiles,
   StoredBrief,
 } from './ports.js';
 
@@ -37,17 +38,33 @@ export class BriefRepository implements BriefRepositoryPort {
     return row;
   }
 
-  async getFiles(prId: string): Promise<BriefPullFile[]> {
-    return this.db
+  async getChangedFiles(prId: string): Promise<ChangedFiles> {
+    const rows = await this.db
       .select({
+        filesSha: t.pullRequests.filesSha,
+        headSha: t.pullRequests.headSha,
+        filesCount: t.pullRequests.filesCount,
         path: t.prFiles.path,
         additions: t.prFiles.additions,
         deletions: t.prFiles.deletions,
         patch: t.prFiles.patch,
       })
-      .from(t.prFiles)
-      .where(eq(t.prFiles.prId, prId))
+      .from(t.pullRequests)
+      .leftJoin(t.prFiles, eq(t.prFiles.prId, t.pullRequests.id))
+      .where(eq(t.pullRequests.id, prId))
       .orderBy(asc(t.prFiles.path));
+    const files: BriefPullFile[] = [];
+    for (const { path, additions, deletions, patch } of rows) {
+      if (path === null || additions === null || deletions === null) continue;
+      files.push({ path, additions, deletions, patch });
+    }
+    const pull = rows[0];
+    return {
+      files,
+      filesSha: pull?.filesSha ?? null,
+      headSha: pull?.headSha ?? '',
+      filesCount: pull?.filesCount ?? 0,
+    };
   }
 
   async get(prId: string): Promise<StoredBrief | undefined> {
@@ -66,7 +83,7 @@ export class BriefRepository implements BriefRepositoryPort {
   async saveBrief(
     prId: string,
     content: BriefContent,
-    headSha: string,
+    headSha: string | null,
     generatedAt: Date,
   ): Promise<void> {
     const values = { json: content, headSha, generatedAt, error: null };

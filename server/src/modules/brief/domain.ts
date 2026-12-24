@@ -22,6 +22,13 @@ export interface BriefPullFile {
   patch: string | null;
 }
 
+export interface ChangedFiles {
+  files: BriefPullFile[];
+  filesSha: string | null;
+  headSha: string;
+  filesCount: number;
+}
+
 export type BriefDocument =
   | { path: string; content: string }
   | { path: string; reason: 'missing' | 'unreadable' | 'too_large' | 'not_cloned' };
@@ -188,13 +195,30 @@ export function mergeInputChanges(
   return [...kept, ...fitted];
 }
 
+export function describeChangedFiles(
+  changed: ChangedFiles,
+  loaded: boolean,
+): { headSha: string | null; missing: BriefInput[] } {
+  if (changed.files.length === 0 && !loaded) {
+    return { headSha: null, missing: [{ kind: 'files', path: null, reason: 'missing' }] };
+  }
+  const missing: BriefInput[] = [];
+  if (changed.filesSha === null || changed.filesSha !== changed.headSha) {
+    missing.push({ kind: 'files', path: null, reason: 'outdated' });
+  }
+  if (changed.filesCount > changed.files.length) {
+    missing.push({ kind: 'files', path: null, reason: 'incomplete' });
+  }
+  return { headSha: changed.filesSha, missing };
+}
+
 export function toBriefResponse(
   generating: boolean,
   stored: StoredBrief | undefined,
   currentHeadSha: string,
 ): PrBriefResponse {
   const brief =
-    stored?.content && stored.headSha !== null && stored.generatedAt
+    stored?.content && stored.generatedAt
       ? {
           ...stored.content,
           head_sha: stored.headSha,

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StructuredRequest, StructuredUsage } from '@devdigest/shared';
 import {
   BRIEF_SCHEMA_NAME,
+  BRIEF_SCHEMA_TEXT,
   BriefAnswer,
   LlmTransportError,
   OpenRouterProvider,
@@ -97,6 +98,17 @@ describe('OpenRouterProvider single-call mode', () => {
     expect(bodies[1]).toBe(bodies[0]);
     expect(attempts).toEqual([1, 2]);
     expect(usage).toEqual([{ tokensIn: 120, tokensOut: 30, costUsd: 0.002 }]);
+  });
+
+  it('sends the same brief answer schema that the token budget counts', async () => {
+    const { provider, bodies } = await startServer(valid);
+    const { req } = request();
+
+    await provider.completeStructured(req);
+
+    const sent = JSON.parse(bodies[0]!).response_format.json_schema;
+    expect(JSON.parse(BRIEF_SCHEMA_TEXT)).toEqual({ name: sent.name, schema: sent.schema });
+    expect(sent.schema.required).toEqual(['summary', 'risks', 'review_focus']);
   });
 
   it.each([

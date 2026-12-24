@@ -1,3 +1,4 @@
+import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import type { PrBriefResponse, PrFile } from "@devdigest/shared";
@@ -160,6 +161,55 @@ describe("OverviewTab", () => {
     expect(intentCard()).toHaveTextContent("Risk areas");
     expect(intentCard()).toHaveTextContent("Limiter can be bypassed");
   });
+
+  it.each<[string, PrFile[], boolean]>([
+    ["has the file", [...FILES, { path: "src/new.ts", additions: 2, deletions: 0 } as PrFile], true],
+    ["does not have the file", FILES, false],
+  ])(
+    "decides about an unknown file only when the refreshed list %s",
+    async (_case, refreshed, found) => {
+      server.brief = makeResponse({
+        brief: makeBrief({ review_focus: [{ file: "src/new.ts", line: 7, reason: "New." }] }),
+      });
+      const onOpenFile = vi.fn();
+      let finishRefresh = () => {};
+      function Page() {
+        const [list, setList] = React.useState({ files: FILES, refreshing: true });
+        finishRefresh = () => setList({ files: refreshed, refreshing: false });
+        return (
+          <OverviewTab
+            prBody={null}
+            prId="pr1"
+            repoId="repo1"
+            repoFullName="acme/app"
+            files={list.files}
+            filesRefreshing={list.refreshing}
+            onOpenFile={onOpenFile}
+          />
+        );
+      }
+      renderWithProviders(<Page />, messages);
+      await tick();
+      await tick();
+
+      fireEvent.click(screen.getByRole("button", { name: "src/new.ts:7" }));
+      await tick();
+      expect(onOpenFile).not.toHaveBeenCalled();
+      expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
+
+      await act(async () => finishRefresh());
+      await tick();
+
+      if (found) {
+        expect(onOpenFile).toHaveBeenCalledTimes(1);
+        expect(onOpenFile).toHaveBeenCalledWith({ path: "src/new.ts", line: 7 });
+        expect(screen.queryByText("File not in this PR's diff")).not.toBeInTheDocument();
+      } else {
+        expect(onOpenFile).not.toHaveBeenCalled();
+        expect(screen.getByText("File not in this PR's diff")).toBeInTheDocument();
+      }
+    },
+  );
 
   it("opens files of the diff and tells the user about any other file", async () => {
     server.brief = makeResponse({

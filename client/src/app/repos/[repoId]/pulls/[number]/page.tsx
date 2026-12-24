@@ -37,7 +37,13 @@ export default function PRDetailPage() {
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
   const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
   const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
-  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
+  const {
+    data: pr,
+    isLoading: detailLoading,
+    isFetching: detailFetching,
+    error,
+    refetch,
+  } = usePullDetail(prId);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
   const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
@@ -120,7 +126,7 @@ export default function PRDetailPage() {
     );
   }
 
-  if (isError || !pr) {
+  if (!pr) {
     return (
       <AppShell crumb={crumb}>
         <ErrorState
@@ -154,6 +160,7 @@ export default function PRDetailPage() {
             repoId={repoId}
             repoFullName={repoFullName}
             files={pr.files}
+            filesRefreshing={detailFetching}
             onOpenFile={openInDiff}
           />
         )}
