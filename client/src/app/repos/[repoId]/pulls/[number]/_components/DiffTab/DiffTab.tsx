@@ -98,6 +98,12 @@ export function DiffTab({
   };
 
   const flat = order === "original" || smartDiff.isError;
+  const shownTarget = React.useMemo(() => (target ? { ...target } : null), [target, groups]);
+  const layoutSettled = order === "original" || smartDiff.fetchStatus === "idle";
+
+  React.useEffect(() => {
+    if (shownTarget && layoutSettled) onTargetShown?.();
+  }, [shownTarget, layoutSettled, onTargetShown]);
 
   return (
     <section aria-label={t("smartDiff.filesChanged")}>
@@ -118,8 +124,7 @@ export function DiffTab({
           files={files}
           commenting={commenting}
           findings={findingApi}
-          target={target}
-          onTargetShown={onTargetShown}
+          target={shownTarget}
         />
       ) : smartDiff.isLoading ? (
         <Skeleton height={120} />
@@ -133,8 +138,7 @@ export function DiffTab({
               flaggedCount={g.flaggedCount}
               commenting={commenting}
               findings={findingApi}
-              target={target}
-              onTargetShown={onTargetShown}
+              target={shownTarget}
             />
           ))}
         </div>

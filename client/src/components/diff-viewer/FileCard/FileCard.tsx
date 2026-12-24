@@ -45,14 +45,12 @@ export function FileCard({
   findings,
   defaultOpen,
   target,
-  onTargetShown,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
   defaultOpen?: boolean;
   target?: DiffTarget;
-  onTargetShown?: () => void;
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
@@ -67,8 +65,7 @@ export function FileCard({
   React.useEffect(() => {
     if (!target) return;
     (targetRowRef.current ?? cardRef.current)?.scrollIntoView({ behavior: "instant", block: "start" });
-    onTargetShown?.();
-  }, [target, onTargetShown]);
+  }, [target]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).

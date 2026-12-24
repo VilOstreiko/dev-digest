@@ -20,7 +20,6 @@ export function RoleGroup({
   commenting,
   findings,
   target,
-  onTargetShown,
 }: {
   role: SmartDiffRole;
   files: PrFile[];
@@ -28,13 +27,16 @@ export function RoleGroup({
   commenting: DiffCommentApi;
   findings: DiffFindingApi;
   target?: DiffTarget | null;
-  onTargetShown?: () => void;
 }) {
   const t = useTranslations("prReview");
   const meta = ROLE_META[role];
-  const [open, setOpen] = React.useState(
-    () => !meta.collapsed || files.some((f) => f.path === target?.path),
-  );
+  const heldTarget = files.some((f) => f.path === target?.path) ? target : null;
+  const [open, setOpen] = React.useState(() => !meta.collapsed || !!heldTarget);
+  const [openedFor, setOpenedFor] = React.useState(heldTarget);
+  if (heldTarget !== openedFor) {
+    setOpenedFor(heldTarget);
+    if (heldTarget) setOpen(true);
+  }
   if (files.length === 0) return null;
 
   return (
@@ -64,7 +66,6 @@ export function RoleGroup({
           findings={findings}
           defaultOpen={!meta.collapsed}
           target={target}
-          onTargetShown={onTargetShown}
         />
       )}
     </div>

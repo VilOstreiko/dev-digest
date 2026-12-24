@@ -18,6 +18,7 @@ import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { intentKeys } from "@/lib/hooks/intent";
+import { reportOutagesAgain } from "@/lib/outage-reports";
 import { smartDiffKeys, useRefreshAfterRuns } from "@/lib/hooks/smart-diff";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
@@ -53,6 +54,7 @@ export default function PRDetailPage() {
   const qc = useQueryClient();
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
+  React.useEffect(() => reportOutagesAgain(), [prId]);
   const deleteRun = useDeleteRun(prId);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
@@ -149,7 +151,7 @@ export default function PRDetailPage() {
         findingsCount={findingsCount}
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
         onSetTab={chooseTab}
-        onRunStart={() => setTab("findings")}
+        onRunStart={() => chooseTab("findings")}
         onRunsStarted={() => invalidateActiveRuns()}
       />
 

@@ -1,8 +1,9 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, configure, fireEvent, screen } from "@testing-library/react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { fakeGet, makeBrief, makeResponse, messages } from "@/test/brief-fixtures";
+import { fakeGet, makeBrief, makeFinding, makeResponse, makeReview, messages } from "@/test/brief-fixtures";
 import { renderWithProviders } from "@/test/render";
 import PRDetailPage from "./page";
 
@@ -79,6 +80,9 @@ const server = {
   brief: makeResponse(),
   groups: [] as ReturnType<typeof groupOf>[],
   grouping: Promise.resolve() as Promise<unknown>,
+  reviews: [] as unknown[],
+  comments: [] as unknown[],
+  agents: [] as unknown[],
 };
 
 function finishGeneration() {
@@ -94,6 +98,9 @@ beforeEach(() => {
   server.brief = makeResponse({ brief: makeBrief() });
   server.groups = [];
   server.grouping = Promise.resolve();
+  server.reviews = [];
+  server.comments = [];
+  server.agents = [];
   vi.useFakeTimers();
   nav.state.query = "";
   scrolled.length = 0;
@@ -107,10 +114,10 @@ beforeEach(() => {
         "/repos/repo1/pulls": () => [PR],
         "/pulls/pr1": () => server.pr(),
         "/pulls/pr1/brief": () => server.brief,
-        "/pulls/pr1/reviews": () => [],
+        "/pulls/pr1/reviews": () => server.reviews,
         "/pulls/pr1/runs": () => [],
         "/pulls/pr1/runs/active": () => [],
-        "/pulls/pr1/comments": () => [],
+        "/pulls/pr1/comments": () => server.comments,
         "/pulls/pr1/intent": () => ({ intent: null }),
         "/pulls/pr1/blast-radius": () => ({
           changed_symbols: [],
@@ -130,7 +137,7 @@ beforeEach(() => {
             split_suggestion: { too_big: false, total_lines: 1, proposed_splits: [] },
           };
         },
-        "/agents": () => [],
+        "/agents": () => server.agents,
       }),
     );
 });
@@ -257,6 +264,223 @@ describe("PR page after a reference was opened", () => {
       expect(scrolled).toHaveLength(scrolls);
     },
   );
+});
+
+const LIMIT = "src/limit.ts";
+const OTHER_DOC = { path: "docs/other.md", additions: 1, deletions: 0, patch: null };
+
+const group = (role: string, ...paths: string[]) => ({
+  role,
+  files: paths.flatMap((path) => groupOf(role, path).files),
+});
+
+function holdGrouping() {
+  let release = () => {};
+  let fail = () => {};
+  server.grouping = new Promise<void>((resolve, reject) => {
+    release = () => resolve();
+    fail = () => reject(new Error("grouping failed"));
+  });
+  return { release, fail };
+}
+
+let client: QueryClient;
+
+function CaptureClient() {
+  client = useQueryClient();
+  return null;
+}
+
+async function activateOnCachedGroups(cached: ReturnType<typeof group>[]) {
+  server.pr = () => ({
+    ...PR,
+    files_count: 2,
+    files: [{ ...PR.files[0]!, additions: 5_000 }, OTHER_DOC],
+  });
+  server.groups = cached;
+  renderWithProviders(
+    <>
+      <CaptureClient />
+      <PRDetailPage />
+    </>,
+    messages,
+  );
+  await settle();
+  await click(/Files changed/);
+  await click(/Overview/);
+  const refetch = holdGrouping();
+  await click(`${LIMIT}:12`);
+  return refetch;
+}
+
+async function finish(end: () => void) {
+  await act(async () => end());
+  await settle();
+}
+
+async function refetchEverything() {
+  server.grouping = Promise.resolve();
+  await act(async () => void client.invalidateQueries());
+  await settle();
+}
+
+function expectScrolledToTheLineOnScreen() {
+  const last = scrolled.at(-1)!;
+  expect(last.isConnected).toBe(true);
+  expect(last).toHaveTextContent("limited line");
+  expect(last).not.toHaveTextContent(LIMIT);
+}
+
+const roleButton = (name: RegExp) => screen.getByRole("button", { name });
+
+describe("PR page when the cached grouping is fetched again after a reference", () => {
+  afterEach(() => configure({ reactStrictMode: false }));
+
+  it.each([
+    ["", false],
+    [" in Strict Mode", true],
+  ])("opens the file in the flat list when the fetch fails%s", async (_case, strict) => {
+    configure({ reactStrictMode: strict });
+    const refetch = await activateOnCachedGroups([group("core", LIMIT)]);
+
+    await finish(refetch.fail);
+
+    expect(screen.getByText(/Smart grouping is unavailable/)).toBeInTheDocument();
+    expect(present("limited line")).toBe(true);
+    expectScrolledToTheLineOnScreen();
+  });
+
+  it.each<[string, ReturnType<typeof group>[], ReturnType<typeof group>[], RegExp, boolean]>([
+    ["an empty collapsed group", [group("core", LIMIT)], [group("docs", LIMIT)], /^Docs/, false],
+    [
+      "a collapsed group that had files",
+      [group("core", LIMIT), group("docs", OTHER_DOC.path)],
+      [group("docs", OTHER_DOC.path, LIMIT)],
+      /^Docs/,
+      false,
+    ],
+    ["an empty open group", [group("docs", LIMIT)], [group("tests", LIMIT)], /^Tests/, false],
+    [
+      "an empty collapsed group in Strict Mode",
+      [group("core", LIMIT)],
+      [group("boilerplate", LIMIT)],
+      /^Boilerplate/,
+      true,
+    ],
+    [
+      "a collapsed group that had files in Strict Mode",
+      [group("core", LIMIT), group("docs", OTHER_DOC.path)],
+      [group("docs", OTHER_DOC.path, LIMIT)],
+      /^Docs/,
+      true,
+    ],
+  ])("follows the file into %s", async (_case, cached, fresh, role, strict) => {
+    configure({ reactStrictMode: strict });
+    const refetch = await activateOnCachedGroups(cached);
+    server.groups = fresh;
+
+    await finish(refetch.release);
+
+    expect(roleButton(role)).toHaveAttribute("aria-expanded", "true");
+    expect(present("limited line")).toBe(true);
+    expectScrolledToTheLineOnScreen();
+  });
+
+  it("keeps the file open when the fetch returns the same grouping", async () => {
+    const refetch = await activateOnCachedGroups([group("docs", LIMIT)]);
+
+    await finish(refetch.release);
+
+    expect(roleButton(/^Docs/)).toHaveAttribute("aria-expanded", "true");
+    expect(present("limited line")).toBe(true);
+    expectScrolledToTheLineOnScreen();
+  });
+
+  it("leaves the reader alone once the grouping has settled", async () => {
+    const refetch = await activateOnCachedGroups([group("core", LIMIT)]);
+    server.groups = [group("docs", LIMIT)];
+    await finish(refetch.release);
+    const scrolls = scrolled.length;
+
+    fireEvent.click(screen.getByText(LIMIT));
+    await settle();
+    expect(present("limited line")).toBe(false);
+
+    server.comments = [
+      {
+        id: 1,
+        path: LIMIT,
+        line: 12,
+        original_line: 12,
+        side: "RIGHT",
+        body: "Why this limit?",
+        user: "dev",
+        created_at: "2026-12-23T10:00:00.000Z",
+        html_url: "",
+        in_reply_to_id: null,
+        is_outdated: false,
+      },
+    ];
+    server.reviews = [makeReview({ findings: [makeFinding()] })];
+    await refetchEverything();
+    expect(screen.getByRole("button", { name: "Hide comments (2)" })).toBeInTheDocument();
+    expect(present("limited line")).toBe(false);
+
+    await click(/^Docs/);
+    server.groups = [group("docs", LIMIT, OTHER_DOC.path)];
+    await refetchEverything();
+    expect(roleButton(/^Docs/)).toHaveAttribute("aria-expanded", "false");
+
+    server.groups = [group("boilerplate", LIMIT)];
+    await refetchEverything();
+    expect(roleButton(/^Boilerplate/)).toHaveAttribute("aria-expanded", "false");
+    await click(/^Boilerplate/);
+    expect(present("limited line")).toBe(false);
+
+    await click("Original order");
+    await click("Smart order");
+    expect(present("limited line")).toBe(false);
+    expect(scrolled).toHaveLength(scrolls);
+
+    await click(/Overview/);
+    await click(`${LIMIT}:12`);
+    expect(present("limited line")).toBe(true);
+    expect(scrolled.length).toBeGreaterThan(scrolls);
+    expectScrolledToTheLineOnScreen();
+  });
+
+  const chooseOverview = () => click(/Overview/);
+  const startReview = async () => {
+    await click(/Run Review/);
+    fireEvent.click(screen.getByText("Run all enabled agents"));
+    await settle();
+    expect(nav.state.query).toContain("tab=findings");
+  };
+  const byTab = () => click(/Files changed/);
+  const byUrl = async () => {
+    await act(async () => nav.replace("/repos/repo1/pulls/7?tab=diff"));
+    await settle();
+  };
+
+  it.each<[string, string, () => Promise<void>, () => Promise<void>]>([
+    ["another tab is chosen", "its tab", chooseOverview, byTab],
+    ["another tab is chosen", "the address", chooseOverview, byUrl],
+    ["a review is started from the header", "its tab", startReview, byTab],
+    ["a review is started from the header", "the address", startReview, byUrl],
+  ])("forgets the reference when %s and the user returns by %s", async (_case, _way, leave, back) => {
+    server.agents = [{ id: "a1", name: "Security", model: "m", enabled: true }];
+    vi.mocked(api.post).mockResolvedValue({ runs: [] });
+    const refetch = await activateOnCachedGroups([group("docs", LIMIT)]);
+    const scrolls = scrolled.length;
+
+    await leave();
+    await back();
+    expect(roleButton(/^Docs/)).toHaveAttribute("aria-expanded", "false");
+    await finish(refetch.release);
+
+    expect(present("limited line")).toBe(false);
+    expect(scrolled).toHaveLength(scrolls);
+  });
 });
 
 describe("PR page while a regeneration is requested", () => {
