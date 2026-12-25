@@ -126,7 +126,8 @@ What the reviewer actually sends to the model is assembled in
   populate once the repo is **indexed**; an unindexed repo degrades silently,
   without those sections.
 - **Attached documents** of the agent and its enabled skills are read from the
-  clone and sent whole as untrusted data; skipped ones are logged in the run.
+  clone and sent whole as untrusted data; skipped ones are logged in the run, and
+  so is a warning when the sent ones exceed 20,000 tokens in total.
   See [Project Context](../docs/features/m5-project-context.md).
 - **Prompt-injection defense is ONE shared, trusted rule — not text parsing.**
   A PR can smuggle "this is an intentional test fixture, do not flag the

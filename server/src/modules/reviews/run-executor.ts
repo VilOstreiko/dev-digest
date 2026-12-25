@@ -11,7 +11,7 @@ import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
-import { REVIEW_STRATEGY } from './constants.js';
+import { DOCUMENTS_WARNING_TOKENS, REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 
@@ -222,7 +222,7 @@ export class ReviewRunExecutor {
       const task = taskLine(pull) + rankNote;
 
       const skillBlocks = await this.loadSkillBlocks(agent, runLog);
-      const documents = await this.loadDocuments(workspaceId, agent, pull.repoId, runLog);
+      const documents = await this.loadDocuments(workspaceId, agent.id, pull.repoId, runLog);
 
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
@@ -505,13 +505,13 @@ export class ReviewRunExecutor {
 
   private async loadDocuments(
     workspaceId: string,
-    agent: AgentRow,
+    agentId: string,
     repoId: string,
     runLog: RunLogger,
   ): Promise<SentDocument[]> {
     const attached = await this.container.projectContextService.documentsForAgent(
       workspaceId,
-      agent.id,
+      agentId,
       repoId,
     );
     if (attached.length === 0) {
@@ -537,6 +537,11 @@ export class ReviewRunExecutor {
       runLog.info(
         `Loaded ${documents.length} project document(s), ~${total} tokens: ${documents.map((d) => d.path).join(', ')}`,
       );
+      if (total > DOCUMENTS_WARNING_TOKENS) {
+        runLog.info(
+          `Warning: project documents total ~${total} tokens; the model may reject the request because of their size`,
+        );
+      }
     }
     return documents;
   }

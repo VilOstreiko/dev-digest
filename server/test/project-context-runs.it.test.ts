@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { RepoRef, Review } from '@devdigest/shared';
+import type { RepoRef, Review, Tokenizer } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForRunTrace } from './helpers/runs.js';
 import { buildApp } from '../src/app.js';
@@ -50,6 +50,15 @@ const EMPTY_REVIEW: Review = { verdict: 'approve', summary: 'ok', score: 100, fi
 
 const block = (path: string, text: string) => `<untrusted source="${path}">\n${text}\n</untrusted>`;
 
+const statedTokens: Tokenizer = {
+  count: (text) => Number(/tokens=(\d+)/.exec(text)?.[1] ?? 1),
+};
+
+const sizedDoc = (title: string, tokens: number) =>
+  `# ${title}\n\ntokens=${tokens}\n\nLast line of ${title}.`;
+
+const warnings = (messages: string[]) => messages.filter((msg) => msg.startsWith('Warning:'));
+
 class CloneDirGitClient extends MockGitClient {
   constructor(private root: string) {
     super({ diff: DIFF });
@@ -77,7 +86,7 @@ d('project context documents in review runs (Testcontainers pg)', () => {
 
   const next = () => `run-ctx-${(counter += 1)}`;
 
-  const makeApp = async (review: Review = EMPTY_REVIEW) => {
+  const makeApp = async (review: Review = EMPTY_REVIEW, tokenizer?: Tokenizer) => {
     llm = new MockLLMProvider('openai', { structured: review });
     app = await buildApp({
       config: loadConfig({
@@ -93,6 +102,7 @@ d('project context documents in review runs (Testcontainers pg)', () => {
         github: new MockGitHubClient(),
         secrets: new MockSecretsProvider(),
         llm: { openai: llm },
+        ...(tokenizer ? { tokenizer } : {}),
       },
     });
     return app;
@@ -370,6 +380,73 @@ d('project context documents in review runs (Testcontainers pg)', () => {
       expect(contextSection(prompt)).toContain(block('specs/rules.md', doc));
     }
     expect(without.trace.specs_read).toEqual([]);
+    await app.close();
+  });
+
+  it('warns once, before the first prompt, when sent documents total above 20,000 tokens', async () => {
+    await makeApp(EMPTY_REVIEW, statedTokens);
+    const big = sizedDoc('Big', 12_000);
+    const shared = sizedDoc('Shared', 8_001);
+    const repo = await insertRepo({ 'specs/big.md': big, 'specs/shared.md': shared });
+    const agent = await createAgent('map-reduce');
+    const skill = await createSkill();
+    await attach('agents', agent, repo.id, ['specs/big.md', 'specs/shared.md']);
+    await attach('skills', skill, repo.id, ['specs/shared.md']);
+    await linkSkills(agent, [{ skill_id: skill, enabled: true }]);
+    const pr = await insertPr(repo.id);
+
+    const run = await review(pr.id, agent);
+
+    expect(run.status).toBe('done');
+    expect(warnings(run.messages)).toEqual([expect.stringContaining('20001')]);
+    expect(warnings(run.messages)[0]).toContain('may reject the request');
+    const firstCall = run.messages.findIndex((msg) => msg.startsWith('map: reviewing'));
+    expect(firstCall).toBeGreaterThan(-1);
+    expect(run.messages.indexOf(warnings(run.messages)[0]!)).toBeLessThan(firstCall);
+    expect(prompts()).toHaveLength(2);
+    for (const prompt of prompts()) {
+      expect(contextSection(prompt)).toContain(block('specs/big.md', big));
+      expect(contextSection(prompt)).toContain(block('specs/shared.md', shared));
+    }
+    expect(run.trace.specs_read).toEqual(['specs/big.md', 'specs/shared.md']);
+    await app.close();
+  });
+
+  it('does not warn at exactly 20,000 sent tokens, leaving skipped documents out of the total', async () => {
+    await makeApp(EMPTY_REVIEW, statedTokens);
+    const repo = await insertRepo({
+      'specs/big.md': sizedDoc('Big', 12_000),
+      'specs/rest.md': sizedDoc('Rest', 8_000),
+      'specs/grown.md': sizedDoc('Grown', 5),
+    });
+    const agent = await createAgent();
+    await attach('agents', agent, repo.id, ['specs/big.md', 'specs/rest.md', 'specs/grown.md']);
+    await writeDoc(repo.name, 'specs/grown.md', `tokens=5\n${'y'.repeat(102_400)}`);
+    const pr = await insertPr(repo.id);
+
+    const run = await review(pr.id, agent);
+
+    expect(run.status).toBe('done');
+    expect(run.messages).toContain('Project document skipped: specs/grown.md (too large)');
+    expect(run.trace.spec_tokens).toEqual({ 'specs/big.md': 12_000, 'specs/rest.md': 8_000 });
+    expect(warnings(run.messages)).toEqual([]);
+    await app.close();
+  });
+
+  it('keeps the size warning in the log of a run whose request the model rejects', async () => {
+    await makeApp(EMPTY_REVIEW, statedTokens);
+    vi.spyOn(llm, 'completeStructured').mockRejectedValue(new Error('context_length_exceeded'));
+    const repo = await insertRepo({ 'specs/huge.md': sizedDoc('Huge', 20_001) });
+    const agent = await createAgent();
+    await attach('agents', agent, repo.id, ['specs/huge.md']);
+    const pr = await insertPr(repo.id);
+
+    const run = await review(pr.id, agent);
+
+    expect(run.status).toBe('failed');
+    expect(run.messages).toContainEqual(expect.stringContaining('context_length_exceeded'));
+    expect(warnings(run.messages)).toEqual([expect.stringContaining('20001')]);
+    expect(warnings(run.messages)[0]).toContain('may reject the request');
     await app.close();
   });
 
