@@ -83,7 +83,9 @@ describe("ContextDocumentsPanel", () => {
     expect(within(rowOf("docs/a.md")).getByText("docs")).toBeInTheDocument();
     expect(checkbox("specs/c.md")).toBeChecked();
     expect(checkbox("insights/b.md")).not.toBeChecked();
-    expect(screen.getByText("Attached documents are not used in reviews yet.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Attached documents are added as untrusted data to every review run that uses this agent or skill."),
+    ).toBeInTheDocument();
 
     fireEvent.click(checkbox("insights/b.md"));
     expect(lastSaved()).toEqual(["specs/c.md", "docs/a.md", "insights/b.md"]);
@@ -105,6 +107,15 @@ describe("ContextDocumentsPanel", () => {
     fireEvent.drop(rowOf("docs/a.md"));
     expect(lastSaved()).toEqual(["insights/b.md", "docs/a.md"]);
     expect(onSave).toHaveBeenCalledTimes(5);
+  });
+
+  it("states how attached documents are used for a skill with no documents to list", () => {
+    renderPanel({ variant: "skill", documents: [], attached: [] });
+
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Attached documents are added as untrusted data to every review run that uses this agent or skill."),
+    ).toBeInTheDocument();
   });
 
   it("filters rows by path ignoring letter case", () => {

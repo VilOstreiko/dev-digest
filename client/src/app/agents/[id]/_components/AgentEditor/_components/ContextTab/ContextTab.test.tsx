@@ -94,7 +94,7 @@ describe("agent ContextTab", () => {
     expect(checkbox("docs/alpha.md")).not.toBeChecked();
     expect(screen.getByRole("listitem", { name: "docs/rules.md, inherited from Security" })).toBeInTheDocument();
     expect(screen.getByText("≈ 25 tokens")).toBeInTheDocument();
-    expect(screen.getByText("Attached documents are not used in reviews yet.")).toBeInTheDocument();
+    expect(screen.getByText(/added as untrusted data to every review run/)).toBeInTheDocument();
 
     fireEvent.click(checkbox("docs/alpha.md"));
 

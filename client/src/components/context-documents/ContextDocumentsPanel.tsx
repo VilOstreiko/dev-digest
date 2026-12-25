@@ -197,7 +197,7 @@ function LoadedPanel({
         <span className="mono" style={s.total}>
           {t("panel.totalTokens", { count: total })}
         </span>
-        <span style={s.note}>{t("panel.notUsed")}</span>
+        <span style={s.note}>{t("panel.usage")}</span>
       </div>
 
       {preview && <DocumentPreviewDrawer repoId={repoId} row={preview} onClose={closePreview} />}

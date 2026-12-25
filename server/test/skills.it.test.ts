@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
-import { waitForPrRuns } from './helpers/runs.js';
+import { waitForPrRuns, waitForRunTrace } from './helpers/runs.js';
 import { buildZip } from './helpers/zip.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
@@ -211,7 +211,7 @@ d('skills (Testcontainers pg)', () => {
     expect(user.indexOf('### Skill: second-skill')).toBeLessThan(user.indexOf('### Skill: first-skill'));
     expect(user).not.toContain('off-skill');
 
-    const trace = (await app.inject({ method: 'GET', url: `/runs/${runId}/trace` })).json();
+    const trace = await waitForRunTrace(app, runId);
     expect(trace.prompt_assembly.skill_blocks.map((b: { name: string }) => b.name)).toEqual([
       'second-skill',
       'first-skill',

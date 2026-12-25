@@ -42,11 +42,14 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               {trace.specs_read.length === 0 ? (
                 <span style={s.specsNone}>{t("trace.config.none")}</span>
               ) : (
-                trace.specs_read.map((sp, i) => (
-                  <span key={i} className="mono" style={s.spec}>
-                    {sp}
-                  </span>
-                ))
+                trace.specs_read.map((path) => {
+                  const tokens = trace.spec_tokens?.[path];
+                  return (
+                    <span key={path} className="mono" style={s.spec}>
+                      {tokens == null ? path : t("trace.config.specTokens", { path, count: tokens })}
+                    </span>
+                  );
+                })
               )}
             </div>
           </Row>

@@ -88,6 +88,16 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(screen.getByText(/live/)).toBeInTheDocument();
   });
 
+  it("shows a document path named in the rationale exactly as written", () => {
+    renderWithIntl(
+      <FindingCard
+        f={{ ...FINDING, rationale: "This import breaks the rule in `specs/__init__.md`." }}
+        defaultExpanded
+      />,
+    );
+    expect(screen.getByText("specs/__init__.md")).toBeInTheDocument();
+  });
+
   it("inline variant starts collapsed for a dismissed finding", () => {
     renderWithIntl(
       <FindingCard f={{ ...FINDING, dismissed_at: "2026-06-01T00:00:00Z" }} variant="inline" />,

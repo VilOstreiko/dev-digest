@@ -35,7 +35,7 @@
     "noRepo": "Select a repository to attach its documents.",
     "totalTokens": "≈ {count, plural, one {# token} other {# tokens}}",
     "warning": "Large context: more than {limit, number} tokens are attached. Consider attaching fewer documents.",
-    "notUsed": "Attached documents are not used in reviews yet."
+    "usage": "Attached documents are added as untrusted data to every review run that uses this agent or skill."
   },
   "row": {
     "attach": "Attach {path}",

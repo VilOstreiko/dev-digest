@@ -93,7 +93,7 @@ describe("skill ContextTab", () => {
     expect(checkbox("docs/alpha.md")).not.toBeChecked();
     expect(screen.getByText("≈ 20 tokens")).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /inherited from/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Attached documents are not used in reviews yet.")).toBeInTheDocument();
+    expect(screen.getByText(/added as untrusted data to every review run/)).toBeInTheDocument();
 
     fireEvent.click(checkbox("docs/alpha.md"));
 

@@ -3,6 +3,10 @@ import type { AgentAttachment, DocumentFile, SkillAttachment } from './domain.js
 
 export type { AgentAttachment, DocumentFile, SkillAttachment };
 
+export type ProjectDocument =
+  | { path: string; content: string }
+  | { path: string; reason: 'missing' | 'unreadable' | 'too_large' | 'not_cloned' };
+
 export interface ContextRepo extends RepoRef {
   clonePath: string | null;
 }

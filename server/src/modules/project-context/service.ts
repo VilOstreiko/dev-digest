@@ -19,6 +19,7 @@ import {
 import type {
   ContextFilesPort,
   DocumentFile,
+  ProjectDocument,
   ProjectContextRepositoryPort,
   TokenCounterPort,
 } from './ports.js';
@@ -73,6 +74,18 @@ export class ProjectContextService {
     return { ...(await this.toContextDocument(ref, document, usage)), content };
   }
 
+  async documentsForAgent(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+  ): Promise<ProjectDocument[]> {
+    return this.readDocuments(
+      workspaceId,
+      repoId,
+      await this.agentPaths(workspaceId, agentId, repoId),
+    );
+  }
+
   async getAgentContext(
     workspaceId: string,
     agentId: string,
@@ -119,6 +132,50 @@ export class ProjectContextService {
     this.assertAttachable(paths, await this.repo.getSkillPaths(skillId, repoId), discovery);
     await this.repo.setSkillPaths(skillId, repoId, paths);
     return { documents: await this.attached(discovery, paths) };
+  }
+
+  private async agentPaths(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+  ): Promise<string[]> {
+    const own = await this.repo.getAgentPaths(agentId, repoId);
+    const inherited = mergeInherited(
+      await this.repo.listInheritedPaths(workspaceId, agentId, repoId),
+    );
+    return [...new Set([...own, ...inherited.map((i) => i.path)])];
+  }
+
+  private async readDocuments(
+    workspaceId: string,
+    repoId: string,
+    paths: string[],
+  ): Promise<ProjectDocument[]> {
+    if (paths.length === 0) return [];
+    let discovery: Discovery;
+    try {
+      discovery = await this.discover(workspaceId, repoId);
+    } catch (err) {
+      if (!(err instanceof ConflictError)) throw err;
+      return paths.map((path) => ({ path, reason: 'not_cloned' }));
+    }
+    const byPath = new Map(discovery.documents.map((d) => [d.path, d]));
+    const result: ProjectDocument[] = [];
+    for (const path of paths) {
+      const status = attachmentStatus(byPath.get(path)?.size, MAX_DOCUMENT_BYTES);
+      if (status !== 'ok') {
+        result.push({ path, reason: status });
+        continue;
+      }
+      const content = await this.files.read(discovery.ref, path);
+      if (content === null || content.includes('\0')) {
+        result.push({ path, reason: 'unreadable' });
+        continue;
+      }
+      const readStatus = attachmentStatus(Buffer.byteLength(content), MAX_DOCUMENT_BYTES);
+      result.push(readStatus === 'ok' ? { path, content } : { path, reason: readStatus });
+    }
+    return result;
   }
 
   private async requireAgent(workspaceId: string, agentId: string): Promise<void> {
