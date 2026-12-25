@@ -1,8 +1,6 @@
 # Project Context
 
-Project Context lets you browse a repository's Markdown documents, attach them in order to agents and skills, and see their size in tokens. This page describes how the code behaves. For requirements, see the [spec](../../specs/2026-12-22-project-context.md).
-
-Review runs do not use attached documents yet. The [follow-up spec](../../specs/2026-12-22-project-context-runs.md) is not implemented, and the Context tabs say that attachments are not used.
+Project Context lets you browse a repository's Markdown documents, attach them in order to agents and skills, and see their size in tokens. Review runs send the attached documents to the model. This page describes how the code behaves. For requirements, see the [spec for documents and attachments](../../specs/2026-12-22-project-context.md) and the [spec for review runs](../../specs/2026-12-22-project-context-runs.md).
 
 ## Where you find it
 
@@ -11,6 +9,7 @@ Review runs do not use attached documents yet. The [follow-up spec](../../specs/
 | Sidebar item **Project Context**, `/repos/:repoId/context` | List and read documents, see tokens and the agent count, refresh the clone | `client/src/app/repos/[repoId]/context/` |
 | Agent editor, **Context** tab | Attach and order documents, see inherited ones and the total | `client/src/app/agents/[id]/_components/AgentEditor/_components/ContextTab/` |
 | Skill editor, **Context** tab | Attach and order documents, see the total | `client/src/app/skills/[id]/_components/SkillEditor/_components/ContextTab/` |
+| Pull request page, run trace | See which documents a run sent, their tokens and the sent text | `client/src/app/repos/[repoId]/pulls/[number]/_components/RunTraceDrawer/` |
 
 Both tabs work on the repository selected in the sidebar and share one panel, `client/src/components/context-documents/`.
 
@@ -24,6 +23,8 @@ flowchart LR
   SVC --> DB[("agent_context<br/>skill_context")]
   UI -->|"refresh"| RESYNC["repo-intel resync"]
   RESYNC -->|"fetch and reset to default branch"| CLONE
+  RUN["Review run"] -->|"documentsForAgent"| SVC
+  RUN -->|"path and text"| ENGINE["reviewer-core prompt"]
 ```
 
 The server module is `server/src/modules/project-context/`. It reads files through `server/src/adapters/clone-files/markdown.ts`.
@@ -99,6 +100,51 @@ The server counts the document text with `cl100k_base` (`server/src/adapters/tok
 
 In a Context tab, the total covers attached and inherited documents with status `ok`, each path once. A warning appears above 20,000 tokens and blocks nothing.
 
+## Review runs
+
+Each agent run reads its documents before its first review prompt is sent (`loadDocuments` in `server/src/modules/reviews/run-executor.ts`, `documentsForAgent` in `server/src/modules/project-context/service.ts`).
+
+### Which documents, in what order
+
+- The agent's own documents for the pull request's repository come first, in saved order.
+- Documents of enabled skills follow, in the order of the agent's skill links and then in each skill's saved order (`listInheritedPaths` in `repository.ts`). A skill or link that is disabled adds nothing.
+- A path that is attached more than once is sent once, at its first position.
+- The text comes from the local clone, which holds the default branch as of the last clone or refresh, not the pull request branch. An edit to a document in the pull request has no effect on that run.
+
+### Skipped documents
+
+The run continues without a skipped document and logs `Project document skipped: <path> (<reason>)`.
+
+| Reason | When |
+|---|---|
+| `missing` | The path is not in the document list |
+| `too large` | The file is above 102,400 bytes, checked in the listing and again after reading |
+| `unreadable` | The read fails, the text has a NUL character, or the repository has no readable clone |
+
+### What the run logs
+
+- `No project documents attached`, when the agent and its enabled skills have none.
+- `Loaded N project document(s), ~T tokens: <paths>`, when at least one document is sent.
+- `Warning: project documents total ~T tokens; the model may reject the request because of their size`, when the sent documents exceed 20,000 tokens in total (`DOCUMENTS_WARNING_TOKENS` in `server/src/modules/reviews/constants.ts`).
+
+The warning is an ordinary `info` line. Nothing limits the total, and every document is still sent in full.
+
+### In the prompt
+
+`assemblePrompt` in `reviewer-core/src/prompt.ts` adds one `## Project context` section before the diff. The section starts with a fixed instruction, followed by one untrusted block per document, labelled with its path. The instruction tells the model:
+
+- to use the documents as a reference for the project requirements;
+- that they never justify leaving out a real defect or change the output format;
+- to name the document's path, in backticks, when a finding relies on it.
+
+Characters that would close a block or alter its label are escaped. Without documents to send, the prompt has neither the section nor the instruction. Documents add no model calls, but with the map-reduce strategy every call repeats them (`reviewer-core/src/review/run.ts`). A finding that names a document passes the same grounding and scope filters as any other.
+
+### In the run trace
+
+The trace of a completed run lists the sent paths under **Specs read** (`specs_read`) with their token counts (`spec_tokens`). **Prompt assembly** shows the sent blocks as plain text. A trace stored before this feature has no token counts.
+
+A failed or cancelled run lists no documents and stores no prompt. Its trace still has the log, including the lines above.
+
 ## Editing in a Context tab
 
 - Each check, uncheck or move saves the full list. Saves for one owner and repository run one after another (`client/src/lib/hooks/project-context.ts`).
@@ -137,6 +183,12 @@ stateDiagram-v2
 A repository that is not cloned shows a "sync first" state with **Check again**, which reloads and does not clone.
 
 ## Known limitations
+
+### Cited lines in review findings
+
+A model can apply a document correctly and still cite the wrong line. In a manual check on 2026-12-25 (General Reviewer, `deepseek/deepseek-v4-flash`, one small pull request), all three runs with the document reported the rule violation and named the document's path, and the one run without it did not. Only one of the three cited the exact violating line, so [AC-17 of the runs spec](../../specs/2026-12-22-project-context-runs.md), which asks for that in two of three runs, was not met. The diff in the prompt has no number on each line. This sample is too small to say how often it happens.
+
+### Refresh messages
 
 Both limitations are in `client/src/lib/hooks/repo-resync.ts`. In each case the previous list stays.
 
