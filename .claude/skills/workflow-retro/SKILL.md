@@ -80,12 +80,11 @@ At most five, strongest first. Each one names the file to change, the exact chan
 ## 5. Write and report
 
 1. Update the ledger as described in [references/ledger.md](references/ledger.md). It is committed to git, so keep out secrets, personal data, raw transcript text and the user's messages.
-2. Report in the chat, about one screen:
-   - the run in one line: what it delivered, agents, runs, duration, tokens;
-   - the order of agents as a compact chain, `∥` for parallel;
-   - a table with one row per agent type: runs, cost, hard, easy, duplicated, missed;
-   - the effect of earlier proposals, when there are any;
-   - the proposals as one numbered list with their ledger IDs, and the question which to apply;
-   - what you could not see.
+2. Report in the chat as tables, about one screen. Cells hold a few words, `–` when there is nothing to say; text outside the tables is at most a line or two each:
+   - **Run:** two columns, one row each for what it delivered, agents and runs, duration, tokens by class, the order as a compact chain (`∥` for parallel), user stops and how many were avoidable;
+   - **Agents:** one row per agent type and one for the conductor: runs, cost (cache write / output), hard, easy, duplicated, missed;
+   - **Earlier proposals:** ID, change, effect; only when there are any;
+   - **Proposals:** number, ledger ID, what to change, file, why, recommendation. Any other decision for the user continues the same numbering;
+   - below the tables: what you could not see, and the question which proposals to apply.
 3. When the user picks proposals, make exactly those edits and set their status to `applied`, the rest to `declined` or `open` as the user says. Do not edit agents or skills while a run is still in progress: say so and leave them `open`.
 4. Remind the user that the ledger and the edits are uncommitted. They change the fingerprint of `/pr-self-review`, so they are committed before that gate runs, or after the PR is open.
