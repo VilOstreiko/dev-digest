@@ -1,6 +1,6 @@
 # Implementation Plan: Project Context — documents in review runs
 Status: READY
-Spec: specs/2026-12-22-project-context-runs.md (SPEC-2026-12-22-project-context-runs, revision 1)
+Spec: specs/2026-12-22-project-context-runs.md (SPEC-2026-12-22-project-context-runs, revision 2)
 Slug: project-context-runs
 Execution mode: single-agent
 
@@ -8,12 +8,15 @@ Execution mode: single-agent
 Every review run sends the full text of the documents attached to its agent and enabled skills, and the run trace shows what was sent and its token cost. Done when the uncommitted draft is finished as below, every AC has its proof, and `./scripts/verify.sh full server client reviewer-core` passes with integration tests run, not skipped.
 
 ## Scope
-- In: finishing the 15-file draft, two outdated server tests, new tests, and stale docs that `doc-writer` cannot edit.
+- In: finishing the 15-file draft, two outdated server tests, new tests, and stale docs that `doc-writer` cannot edit (S1–S7, done in d515fd3); the total-size warning of spec revision 2 and review finding F1 (S8).
 - Out:
   - Migrations; none is needed.
-  - `docs/features/m5-project-context.md`: `doc-writer` updates it after the reviews. Line 5 is false once this ships, and the page needs a section on runs.
+  - `docs/features/m5-project-context.md`: `doc-writer` updates it after the reviews. Line 5 is false once this ships, and the page needs a section on runs, including the run-log warning above 20,000 tokens (AC-19).
   - A document list for failed or cancelled runs (spec non-goal), so `traceFromBuffer` stays as is.
   - The PR Brief branch, rebase, push.
+  - A warning level in the run logger, a limit on the total size, and shortening or dropping documents (AC-2, AC-19).
+  - Workspace scoping of `GET /runs/:id/trace`: declined by the user for this run.
+  - `loadSkillBlocks`, which also takes `AgentRow` and reads only `agent.id`: not part of F1.
 
 ## Requirements
 AC-n means SPEC-2026-12-22-project-context-runs/AC-n. "Draft" is the state of the working tree, by reading; nothing was run.
@@ -38,6 +41,8 @@ AC-n means SPEC-2026-12-22-project-context-runs/AC-n. "Draft" is the state of th
 | AC-16 | A finding on a changed line shows the path in its explanation | gap: Markdown can alter some paths | S2, S5 | test |
 | AC-17 | Live model names the document in 2 of 3 runs | not run | S2, S4 | user |
 | AC-18 | Context tabs state that documents are sent as untrusted data | done | S6 | test |
+| AC-19 | Sent documents above 20,000 tokens in total: the run log warns, before the first prompt with documents, with the total and the possible rejection by the model | missing (new in revision 2) | S8 | test |
+| TASK/AC-1 | Review finding F1, accepted by the user: `loadDocuments` takes the agent id as a string, not an `AgentRow`; behaviour is unchanged | missing | S8 | command |
 
 ## Recommendations
 1. Treat a document containing a NUL character (for example a UTF-16 file) as unreadable. `server/src/adapters/clone-files/markdown.ts:39` reads it as UTF-8 and the text goes into the `jsonb` trace (`server/src/db/schema/runs.ts:50`). Inference: Postgres rejects `\u0000` in `jsonb`, so `saveRunTrace` (`server/src/modules/reviews/run-executor.ts:358`) throws after the paid call and the catch marks the run failed. — applied (S3)
@@ -51,6 +56,11 @@ AC-n means SPEC-2026-12-22-project-context-runs/AC-n. "Draft" is the state of th
 - `server/INSIGHTS.md:17,49` — review integration tests need `MockSecretsProvider`, and must poll for the trace.
 - `client/INSIGHTS.md:14,36` — import only types from `@devdigest/shared`; use `fireEvent`, because `user-event` is not installed.
 - Confirmed by the user: AC-18 is met by the loaded panel's footer. The spec (line 107) says the text takes the place of the old notice, which was there. Loading, error, not-cloned and no-repository states stay unchanged.
+- `server/src/modules/reviews/run-executor.ts:535-540` — `loadDocuments` already sums the tokens of the sent documents only, each once, which is the total AC-19 defines. It is awaited at `:225`, before `reviewPullRequest` at `:231`, so a line logged there precedes every prompt with documents.
+- `server/src/platform/run-logger.ts:29-34,55-67` — event kinds are info, tool, result and error; a warning kind would change the shared `RunEventKind`. The warning is therefore an `info` line that starts with "Warning:". `error` would be wrong, because the run continues.
+- `server/src/modules/reviews/run-executor.ts:566` — the trace of a failed run keeps the log buffer, so the warning stays visible when the model rejects the request.
+- `client/src/components/context-documents/helpers.ts:9,71` — the Context tabs use the same limit, 20,000, with "above" meaning strictly greater.
+- `server/src/platform/container.ts:73,222-223` — tests can replace the tokenizer through `ContainerOverrides.tokenizer`, so the limit can be tested exactly.
 
 ## Affected modules
 | Package | Module / folder | Layer |
@@ -58,7 +68,7 @@ AC-n means SPEC-2026-12-22-project-context-runs/AC-n. "Draft" is the state of th
 | server, client | `src/vendor/shared/contracts/trace.ts` | contract |
 | reviewer-core | `src/prompt.ts`, `src/review/run.ts`, `src/index.ts` | domain |
 | server | `src/modules/project-context/` | application, port |
-| server | `src/modules/reviews/run-executor.ts` | application |
+| server | `src/modules/reviews/run-executor.ts`, `src/modules/reviews/constants.ts` | application |
 | client | `RunTraceDrawer/_components/TraceBody/` | route component |
 | client | `src/components/context-documents/`, both `ContextTab` tests | shared component |
 
@@ -79,11 +89,16 @@ flowchart LR
     S5["S5 Run trace UI"]
     S6["S6 Context tab text"]
   end
+  subgraph W3["Wave 3 · B4"]
+    S8["S8 Total-size warning"]
+  end
   S1 --> S4
   S2 --> S4
   S3 --> S4
   S1 --> S5
   S4 --> S7
+  S4 --> S8
+  S7 --> S8
 ```
 
 ## Constraints
@@ -95,6 +110,7 @@ flowchart LR
 - Do not change `INJECTION_GUARD` or the grounding gate (`reviewer-core/CLAUDE.md:38-39`).
 - Do not raise `lint:arch` baselines. Do not edit anything under `specs/`.
 - No agent runs AC-17: it needs a live model and costs money.
+- S8 only: S1–S7 are finished and committed in `d515fd3`; do not redo them. The first two constraints above describe the state before that commit. The uncommitted change in `specs/2026-12-22-project-context-runs.md` is the approved revision 2: do not edit, restore or stash it.
 
 ## Steps
 ### S1 Trace contract
@@ -216,18 +232,48 @@ flowchart LR
 - Acceptance: none of the four files says that `specs` or documents are omitted or belong to a later milestone
 - Depends on: S4
 
+### S8 Total-size warning
+- Package: server
+- Covers: AC-19, TASK/AC-1
+- Files:
+  - modify `server/src/modules/reviews/constants.ts` (`:12`) — add `export const DOCUMENTS_WARNING_TOKENS = 20_000;`
+  - modify `server/src/modules/reviews/run-executor.ts`:
+    - `:14` — import `DOCUMENTS_WARNING_TOKENS` next to `REVIEW_STRATEGY`
+    - `:506-516` — replace the parameter `agent: AgentRow` with `agentId: string`, in the same position, and pass `agentId` to `documentsForAgent`
+    - `:225` — call `this.loadDocuments(workspaceId, agent.id, pull.repoId, runLog)`
+    - `:535-540` — inside the existing `if`, after the "Loaded … project document(s)" line, when `total > DOCUMENTS_WARNING_TOKENS`, call `runLog.info` once with: `Warning: project documents total ~${total} tokens; the model may reject the request because of their size`
+    - keep the `AgentRow` import (`:12`); other methods use it
+  - modify `server/README.md` (`:128-130`) — replace "skipped ones are logged in the run." with "skipped ones are logged in the run, and so is a warning when the sent ones exceed 20,000 tokens in total."
+- Skills: onion-architecture
+- Rules to honour:
+  - drizzle row types should not travel further than needed (hard rule 4), which is the reason for F1
+  - do not import another module's `constants.ts`; the limit belongs to `modules/reviews`
+  - no new code comments, including on the new constant
+  - no change to `run-logger.ts`, either `vendor/shared` copy, or `modules/project-context/`
+  - the warning changes nothing else: the returned documents stay the same
+- Tests (for test-writer): update `server/test/project-context-runs.it.test.ts`.
+  - Setup: give `makeApp` an optional tokenizer, passed as `overrides.tokenizer`. Use a fake that reads the count from the text, for example `{ count: (text) => Number(/tokens=(\d+)/.exec(text)?.[1] ?? 1) }`, and documents that contain `tokens=<n>`. Existing cases keep the real tokenizer.
+  - Above the limit: a `map-reduce` agent with documents of 12,000 and 8,001 tokens, one of them also attached to an enabled skill → the run is `done`; exactly one log message starts with "Warning:", and it contains `20001` and "may reject the request"; it comes before the first message starting with "map: reviewing"; every prompt contains both documents in full, and `specs_read` lists both (AC-19, AC-2)
+  - At the limit: two documents of 12,000 and 8,000 tokens, plus one rewritten after attaching to more than 102,400 bytes with `tokens=5` in its text → no message starts with "Warning:", because exactly 20,000 is not above the limit and skipped documents do not count (AC-19)
+  - Rejected request: documents above the limit and `completeStructured` of the mock made to reject → the run is `failed`, and its stored trace log still contains the warning (AC-19)
+  - TASK/AC-1 needs no new test: the existing cases in this file prove that the right agent's documents are read
+- Acceptance: `./scripts/verify.sh step server --related src/modules/reviews/run-executor.ts` passes, `pnpm -s lint:arch:imports` in `server/` passes, `loadDocuments` has no `AgentRow` parameter, and `git diff --stat -- server client reviewer-core` lists only the three files above before test-writer runs
+- Depends on: S4, S7
+
 ## Parallel groups
 - Wave 1: B1 (S1, S2) — holds both `vendor/shared` copies and the engine type that S4 compiles against, so it runs alone
-- Wave 2: B2 (S3, S4, S7), B3 (S5, S6) — last wave; no shared files
+- Wave 2: B2 (S3, S4, S7), B3 (S5, S6) — no shared files; S8 edits `run-executor.ts` and `server/README.md` after S4 and S7
+- Wave 3: B4 (S8) — last wave; the only one still to run
 
 ## Contract & cross-package changes
 - `RunTrace.spec_tokens`: optional, in both shared copies. The server writes it and the client reads it.
 - `ReviewInput.specs` and `PromptParts.specs` change from `string[]` to `ContextDoc[]`. The server is the only consumer.
 - `wrapUntrusted` escapes more. The intent prompt uses it too; its existing tests should still pass.
 - No new route, no migration, no MCP change.
+- S8 adds nothing here: no contract, route, schema or migration change, and no client or reviewer-core change.
 
 ## Verification commands
-1. `./scripts/verify.sh full server client reviewer-core` — Docker must be running; `SKIP server integration` does not count as a pass.
+1. `./scripts/verify.sh full server client reviewer-core` — Docker must be running; `SKIP server integration` does not count as a pass. After S8 alone, `./scripts/verify.sh full server` is enough, because S8 changes only `server/`.
 2. User only, AC-17: run the agent three times with the document attached and once without, on a PR that adds the forbidden import, and record all four results. The PR description must not mention the rule.
 
 ## Risks
@@ -235,10 +281,14 @@ flowchart LR
 - A file near the limit with invalid UTF-8 can grow above 102,400 bytes when decoded and be skipped — the log says "too large".
 - The model may ignore the backtick instruction, and a path with `__` would then render altered — the raw text is still in the trace.
 - The scope filter can drop a document-based WARNING or SUGGESTION marked out of scope — the spec accepts this; keep the AC-17 PR description neutral.
+- The warning has the `info` kind, so it looks like any other log line and reaches the server's stdout log as info — the "Warning:" prefix marks it; a real level would need a contract change.
+- The limit of 20,000 now exists in the client and in the server and can drift — sharing it would need a change in `@devdigest/shared`, which is out of scope.
+- `loadDocuments` now takes three strings in a row, so the type check cannot catch swapped arguments — the order matches `documentsForAgent`, and the integration test covers it.
 
 ## Open questions
-none. Answered by the user on 2026-12-25: single-agent; recommendations 1–3 accepted; the AC-18 text stays in the loaded panel only.
+none. Answered by the user on 2026-12-25: single-agent, also for S8; recommendations 1–3 accepted; the AC-18 text stays in the loaded panel only; review finding F1 accepted; workspace scoping of `GET /runs/:id/trace` declined for this run.
 
 ## Not found
 - Existing unit tests for `ReviewRunExecutor`; the new integration test covers it instead.
 - Any reviewer-core test for `specs` or for map-reduce; S2 adds both.
+- An existing assertion that S8 makes outdated: the current log checks use `arrayContaining`, and their documents stay far below 20,000 tokens.

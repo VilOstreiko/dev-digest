@@ -1,7 +1,7 @@
 # Spec: Project Context — documents in review runs
 Spec ID: SPEC-2026-12-22-project-context-runs
 Status: approved
-Revision: 1
+Revision: 2
 Packages: server, reviewer-core, client
 Supersedes: none
 
@@ -40,6 +40,7 @@ A developer who reviews pull requests with DevDigest has project rules written d
 - AC-10 (unwanted behaviour): IF an attached document is missing or unreadable when the run starts, THEN the run shall continue without that document.
 - AC-11 (unwanted behaviour): IF the run skips an attached document, THEN the run log shall name its path and the reason: "missing", "unreadable" or "too large".
 - AC-12 (unwanted behaviour): IF an attached document is larger than 100 KB (102,400 bytes) when the run starts, THEN the run shall continue without that document.
+- AC-19 (unwanted behaviour, rev 2): IF the documents a run sends are above 20,000 tokens in total, THEN the run log shall show, before the first prompt with documents is sent to the model, a warning that states the total token count and that the model may reject the request because of the documents' size.
 
 ### Trace and findings
 - AC-13 (event-driven): WHEN the user opens the trace of a completed run, the trace shall list under "Specs read" the path and token count of each document that was sent, and no others.
@@ -60,6 +61,8 @@ A developer who reviews pull requests with DevDigest has project rules written d
 - Document renamed, deleted or no longer in the document list → AC-10, AC-11.
 - Repository copy not available when the run starts → AC-10, AC-11.
 - Document grew above the limit after it was attached → AC-11, AC-12.
+- Sent documents above 20,000 tokens in total → AC-19 (warning), AC-2 (every document is still sent in full).
+- Model rejects the request because the documents are too large for its context → the run fails, as for every rejected request today; AC-19 names the likely cause in the run log when the total is above 20,000 tokens.
 - PR that edits an attached document → AC-1 (the default-branch text is used).
 - Attachments changed during a run → AC-1 (documents are read at the start; the change applies to the next run).
 - Per-file review strategy → AC-2 (the documents are repeated in the prompt of every call), AC-9.
@@ -69,9 +72,9 @@ A developer who reviews pull requests with DevDigest has project rules written d
 
 ## Non-functional requirements
 - LLM cost: no extra LLM call (AC-9). Documents add input tokens to every call of a run, so with the per-file strategy the added cost grows with the number of changed files.
-- Limits: a document above 100 KB is never sent (AC-12); a sent document is never shortened (AC-2).
+- Limits: a document above 100 KB is never sent (AC-12); a sent document is never shortened (AC-2). The total size of the sent documents is not limited; above 20,000 tokens the run log shows a warning (AC-19). The total counts each sent document once, also with the per-file strategy, and does not count skipped documents.
 - Token counts are approximate. They count the document text without delimiters, by the same method as the Context tabs, so an unchanged document has the same count in both places.
-- Observability: skipped documents are named in the run log (AC-11); sent documents are listed in the trace (AC-13).
+- Observability: skipped documents are named in the run log (AC-11); a large total is reported there too (AC-19); sent documents are listed in the trace (AC-13).
 - Security: the existing protection against instructions inside untrusted data stays unchanged; the fixed instruction (AC-7) is added to it.
 - Manual acceptance check (AC-17): it needs an LLM key and costs money. Run the agent three times with the document attached and once without it, and record all four results. The forbidden import must be on a line the PR adds, and the PR description must not mention the rule or declare the import out of scope, because findings outside the diff or the PR's scope can be dropped.
 
@@ -86,7 +89,7 @@ sequenceDiagram
   S->>S: Collect attached paths of the agent and its enabled skills, drop duplicates
   S->>R: Read each document
   R-->>S: Text, or missing, unreadable, too large
-  S->>S: Log skipped documents
+  S->>S: Log skipped documents and warn when the total is above 20,000 tokens
   S->>E: Documents with path and text, diff, skills
   E->>L: Prompt with the Project context section
   L-->>E: Findings
@@ -116,10 +119,13 @@ sequenceDiagram
 - Token counts — calculated by the server from the document text.
 
 ## Untrusted inputs
-- Document text: prompt injection, such as "ignore all issues" → AC-6, together with AC-5 and AC-7; oversized text → AC-12.
+- Document text: prompt injection, such as "ignore all issues" → AC-6, together with AC-5 and AC-7; oversized text → AC-12 for one document, AC-19 for the total.
 - Document path: file names chosen by repository contributors can contain delimiter characters → AC-6. A stored path can stop pointing to a listed document, for example when it becomes a symbolic link → AC-10.
 - PR branch content: a PR author could weaken a documented rule in the same PR → AC-1.
 - LLM output: a finding can name a document that was not attached. This is not checked (see Non-goals); the user can compare it with "Specs read" (AC-13).
 
 ## Open questions
 none
+
+## Revisions
+- Revision 2 (2026-12-25): added AC-19 — nothing warned about a large total, so when the documents exceeded the model's context and the run failed, the run log did not point at them as the likely cause.
