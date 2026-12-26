@@ -14,8 +14,10 @@ import type {
   FileHistoryPr,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { ExternalServiceError } from '../../platform/errors.js';
 
 const TIMEOUT = 30_000;
+const SNAPSHOT_ROUNDS = 3;
 
 interface HistoryPrNode {
   number: number;
@@ -88,26 +90,12 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
-    return withRetry(() =>
+    const detail = await withRetry(() =>
       withTimeout(
         (async () => {
-          const { data: pr } = await this.octokit.rest.pulls.get({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-          });
-          const { data: files } = await this.octokit.rest.pulls.listFiles({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
-          const { data: commits } = await this.octokit.rest.pulls.listCommits({
-            owner: repo.owner,
-            repo: repo.name,
-            pull_number: n,
-            per_page: 100,
-          });
+          const snapshot = await this.readPullSnapshot(repo, n);
+          if (!snapshot) return undefined;
+          const { pr, files, commits } = snapshot;
           const linkedIssue = await this.resolveLinkedIssue(repo, pr.body ?? '');
           return {
             number: pr.number,
@@ -141,6 +129,25 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+    if (!detail) {
+      throw new ExternalServiceError('The pull request head kept moving while it was read');
+    }
+    return detail;
+  }
+
+  private async readPullSnapshot(repo: RepoRef, n: number) {
+    const target = { owner: repo.owner, repo: repo.name, pull_number: n };
+    let { data: pr } = await this.octokit.rest.pulls.get(target);
+    for (let round = 0; round < SNAPSHOT_ROUNDS; round++) {
+      const [{ data: files }, { data: commits }] = await Promise.all([
+        this.octokit.rest.pulls.listFiles({ ...target, per_page: 100 }),
+        this.octokit.rest.pulls.listCommits({ ...target, per_page: 100 }),
+      ]);
+      const { data: latest } = await this.octokit.rest.pulls.get(target);
+      if (latest.head.sha === pr.head.sha) return { pr: latest, files, commits };
+      pr = latest;
+    }
+    return undefined;
   }
 
   /** linked issue via regex on PR body (#123 / closes #123). */

@@ -15,5 +15,52 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
-  }
+  },
+  "title": "PR Brief",
+  "stale": "Stale",
+  "empty": "No brief for this pull request yet.",
+  "generate": "Generate brief",
+  "refresh": "Refresh brief",
+  "retry": "Retry",
+  "loadError": "Couldn't load the brief.",
+  "missingTitle": "Inputs that were missing or limited",
+  "inputKind": {
+    "intent": "Intent",
+    "blast": "Blast radius",
+    "description": "PR description",
+    "files": "Changed files",
+    "document": "Document"
+  },
+  "inputReason": {
+    "missing": "missing",
+    "unreadable": "unreadable",
+    "too_large": "too large",
+    "not_cloned": "repository not cloned",
+    "outdated": "outdated",
+    "incomplete": "incomplete",
+    "shortened": "shortened",
+    "left_out": "left out"
+  },
+  "failure": {
+    "missing_api_key": "Missing API key: {key}",
+    "rate_limited": "The model provider rate limit was reached.",
+    "provider_error": "The model provider request failed.",
+    "timeout": "The generation took too long.",
+    "invalid_answer": "The model's answer was not valid.",
+    "internal_error": "The generation failed."
+  },
+  "risk": {
+    "title": "Risk areas",
+    "details": "Details of {title}",
+    "severity": {
+      "high": "High severity",
+      "medium": "Medium severity",
+      "low": "Low severity"
+    }
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "empty": "Nothing was flagged to read first."
+  },
+  "fileNotInDiff": "File not in this PR's diff"
 }

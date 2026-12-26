@@ -25,6 +25,7 @@ export function useRefreshAfterRuns(prId: string | null | undefined, running: bo
     if (wasRunning.current && !running && prId) {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
       qc.invalidateQueries({ queryKey: smartDiffKeys.detail(prId) });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
     }
     wasRunning.current = running;
   }, [running, prId, qc]);

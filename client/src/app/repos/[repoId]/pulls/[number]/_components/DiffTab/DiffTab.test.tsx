@@ -7,7 +7,8 @@ import shell from "../../../../../../../../messages/en/shell.json";
 import { DiffTab } from "./DiffTab";
 
 const mutate = vi.fn();
-const state: { reviews: ReviewRecord[]; smartDiff: SmartDiffResponse } = {
+const state: { reviews: ReviewRecord[]; smartDiff: SmartDiffResponse; loading: boolean } = {
+  loading: false,
   reviews: [],
   smartDiff: { groups: [], split_suggestion: { too_big: false, total_lines: 0, proposed_splits: [] } },
 };
@@ -19,7 +20,11 @@ vi.mock("@/lib/hooks/reviews", () => ({
   useFindingAction: () => ({ mutate, isPending: false, variables: undefined }),
 }));
 vi.mock("@/lib/hooks/smart-diff", () => ({
-  useSmartDiff: () => ({ data: state.smartDiff, isLoading: false, isError: false }),
+  useSmartDiff: () => ({
+    data: state.loading ? undefined : state.smartDiff,
+    isLoading: state.loading,
+    isError: false,
+  }),
 }));
 
 afterEach(cleanup);
@@ -94,8 +99,113 @@ function ui(order: "smart" | "original") {
 beforeEach(() => {
   mutate.mockReset();
   onOrderChange.mockReset();
+  state.loading = false;
   state.reviews = reviewed();
   state.smartDiff = smartDiff([11]);
+});
+
+const TARGET_FILES = [
+  {
+    path: "src/config.ts",
+    additions: 1,
+    deletions: 1,
+    patch: "@@ -11,1 +11,2 @@\n-old line eleven\n+new line eleven\n+new line twelve",
+  },
+  { path: "docs/guide.md", additions: 1, deletions: 0, patch: "@@ -1,0 +3,1 @@\n+guide line three" },
+  { path: "docs/other.md", additions: 1, deletions: 0, patch: "@@ -1,0 +1,1 @@\n+other doc line" },
+  { path: "src/big.ts", additions: 250, deletions: 0, patch: "@@ -1,0 +80,1 @@\n+big file line eighty" },
+  { path: "assets/logo.png", additions: 0, deletions: 0, patch: null },
+] as PrFile[];
+
+function targetUi(order: "smart" | "original", target: { path: string; line: number | null }) {
+  return (
+    <NextIntlClientProvider locale="en" messages={{ prReview, shell }}>
+      <DiffTab
+        prId="pr1"
+        filesCount={TARGET_FILES.length}
+        files={TARGET_FILES}
+        order={order}
+        onOrderChange={onOrderChange}
+        target={target}
+      />
+    </NextIntlClientProvider>
+  );
+}
+
+describe("DiffTab opened at a target", () => {
+  const scrolled: Element[] = [];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    state.reviews = [];
+    state.smartDiff = smartDiff([]);
+    state.smartDiff.groups[3]!.files = ["docs/guide.md", "docs/other.md"].map((path) => ({
+      path,
+      additions: 1,
+      deletions: 0,
+      finding_lines: [],
+    }));
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+  });
+
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("expands a file in a collapsed group and scrolls to the line", () => {
+    render(targetUi("smart", { path: "docs/guide.md", line: 3 }));
+
+    expect(screen.getByText("guide line three")).toBeInTheDocument();
+    expect(screen.queryByText("other doc line")).not.toBeInTheDocument();
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("guide line three");
+    expect(scrolled[0]).not.toHaveTextContent("docs/guide.md");
+  });
+
+  it("expands a large file in original order and keeps that order", () => {
+    render(targetUi("original", { path: "src/big.ts", line: 80 }));
+
+    expect(screen.queryByText("Core logic")).not.toBeInTheDocument();
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("big file line eighty");
+    expect(scrolled[0]).not.toHaveTextContent("src/big.ts");
+  });
+
+  it("scrolls to the new version of the line, not to a deleted line with that number", () => {
+    render(targetUi("smart", { path: "src/config.ts", line: 11 }));
+
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("new line eleven");
+    expect(scrolled[0]).not.toHaveTextContent("old line eleven");
+  });
+
+  it.each([
+    ["a line outside the hunks", "src/config.ts", 999],
+    ["a reference without a line", "src/config.ts", null],
+    ["a file without diff text", "assets/logo.png", 1],
+  ])("scrolls to the file header for %s", (_case, path, line) => {
+    render(targetUi("smart", { path, line }));
+
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent(path);
+    expect(scrolled[0]!.firstElementChild).toHaveTextContent(path);
+  });
+
+  it("scrolls once the grouping has loaded", () => {
+    state.loading = true;
+    const target = { path: "docs/guide.md", line: 3 };
+    const { rerender } = render(targetUi("smart", target));
+    expect(screen.queryByText("guide line three")).not.toBeInTheDocument();
+    expect(scrolled).toHaveLength(0);
+
+    state.loading = false;
+    rerender(targetUi("smart", target));
+
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveTextContent("guide line three");
+  });
 });
 
 describe("DiffTab smart groups", () => {

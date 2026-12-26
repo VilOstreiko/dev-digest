@@ -4,8 +4,8 @@ Drizzle is a *secondary* (driven) adapter. Its types and query builder stay insi
 
 ## Shape of a repository
 
-> **Not in the code yet (as of 2.0.0).** `DbExecutor` is not exported from `src/db/client.ts` yet (only `Db` is); add it as
-> shown in [transactions.md](transactions.md). Existing repositories take `Db` and return row types.
+> **As of 2.0.5.** `DbExecutor` is exported from `src/db/client.ts` (see
+> [transactions.md](transactions.md)). Older repositories still take `Db` and return row types.
 
 ```ts
 import { and, eq } from 'drizzle-orm';

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull } from 'drizzle-orm';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
@@ -16,6 +16,7 @@ const DEFAULT_PROVIDER = 'openrouter' as const;
 const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
 const TEST_QUALITY_AGENT_NAME = 'Test Quality Reviewer';
 const API_CONTRACT_AGENT_NAME = 'API Contract Reviewer';
+const DEMO_HEAD_SHA = 'a1b2c3d4e5f6';
 
 /**
  * Seed the starter's demo data. Idempotent: re-running upserts the default
@@ -113,7 +114,8 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
         author: 'marisa.koch',
         branch: 'feat/rate-limit-public',
         base: 'main',
-        headSha: 'a1b2c3d4e5f6',
+        headSha: DEMO_HEAD_SHA,
+        filesSha: DEMO_HEAD_SHA,
         additions: 247,
         deletions: 38,
         filesCount: 9,
@@ -133,7 +135,7 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     // pr_commits
     await db.insert(t.prCommits).values({
       prId: pr!.id,
-      sha: 'a1b2c3d4e5f6',
+      sha: DEMO_HEAD_SHA,
       message: 'Add token-bucket rate limiter',
       author: 'marisa.koch',
     });
@@ -179,6 +181,17 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
         confidence: 0.86,
       },
     ]);
+  } else {
+    await db
+      .update(t.pullRequests)
+      .set({ filesSha: DEMO_HEAD_SHA })
+      .where(
+        and(
+          eq(t.pullRequests.id, pr.id),
+          eq(t.pullRequests.headSha, DEMO_HEAD_SHA),
+          isNull(t.pullRequests.filesSha),
+        ),
+      );
   }
 
   // ---- built-in agents (the five starter presets) ----

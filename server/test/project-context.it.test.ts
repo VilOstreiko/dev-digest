@@ -269,6 +269,45 @@ d('project context (Testcontainers pg)', () => {
     expect(inherited.get('specs/alpha.md')).toEqual(['first-skill']);
   });
 
+  it('takes documents by agent name and none from a disabled agent, skill or link', async () => {
+    const repo = await insertRepo();
+    const [ws] = await pg.handle.db.select().from(t.workspaces);
+    const insertAgent = async (name: string, enabled: boolean) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name, provider: 'openai', model: 'gpt-4.1', system_prompt: 'x', enabled },
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json().id as string;
+    };
+    const later = await insertAgent('zz-documents', true);
+    const earlier = await insertAgent('aa-documents', true);
+    const off = await insertAgent('mm-documents', false);
+    const offSkill = await createSkill();
+    const offLink = await createSkill();
+    await put('agents', later, repo.id, ['docs/guide.md']);
+    await put('agents', earlier, repo.id, ['specs/alpha.md']);
+    await put('agents', off, repo.id, ['docs/specs/api.md']);
+    await put('skills', offSkill, repo.id, ['insights/incident.md']);
+    await put('skills', offLink, repo.id, ['docs/specs/api.md']);
+    await linkSkills(earlier, [
+      { skill_id: offSkill, enabled: true },
+      { skill_id: offLink, enabled: false },
+    ]);
+    await app.inject({ method: 'PUT', url: `/skills/${offSkill}`, payload: { enabled: false } });
+
+    const documents = await app.container.projectContextService.documentsForEnabledAgents(
+      ws!.id,
+      repo.id,
+    );
+
+    expect(documents).toEqual([
+      { path: 'specs/alpha.md', content: DOCS['specs/alpha.md'] },
+      { path: 'docs/guide.md', content: DOCS['docs/guide.md'] },
+    ]);
+  });
+
   it('counts each agent of the repository once, directly or through an enabled skill', async () => {
     const repo = await insertRepo();
     const other = await insertRepo();

@@ -19,7 +19,9 @@ export function CodeLine({
   commenting,
   findings = [],
   renderFinding,
+  ref,
 }: {
+  ref?: React.Ref<HTMLDivElement>;
   ln: Line;
   path: string;
   threads: CommentThread[];
@@ -47,7 +49,8 @@ export function CodeLine({
 
   return (
     <div
-      style={cs.rowWrap}
+      ref={ref}
+      style={{ ...cs.rowWrap, ...s.scrollTarget }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >

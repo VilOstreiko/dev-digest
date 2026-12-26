@@ -12,6 +12,7 @@ import { ThemeProvider } from "./theme";
 import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
+import { isNewOutage } from "./outage-reports";
 
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
@@ -30,12 +31,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
           },
         },
         // Global error surfacing (errors anywhere → toast). Mutations always
-        // toast (they are user actions). Queries only toast on network/5xx —
-        // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
+        // toast (they are user actions). Queries only toast on network/5xx (polled
+        // ones once per outage and PR page visit); a 404 "no tour yet" stays silent.
         queryCache: new QueryCache({
-          onError: (err) => {
+          onError: (err, query) => {
             const status = err instanceof ApiError ? err.status : 500;
-            if (status === 0 || status >= 500) notify.error(errorMessage(err));
+            if (status !== 0 && status < 500) return;
+            if (query.meta?.toastOncePerOutage && !isNewOutage(query)) return;
+            notify.error(errorMessage(err));
           },
         }),
         mutationCache: new MutationCache({

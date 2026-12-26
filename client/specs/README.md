@@ -28,3 +28,4 @@ The format (template, EARS acceptance criteria, statuses) is defined in
 - [m3-intent-layer.md](m3-intent-layer.md) — Intent card on the PR Overview tab, derive and re-derive, out-of-scope chip on findings
 - [m3-smart-diff.md](m3-smart-diff.md) — Files changed tab grouped by role, inline findings in the diff, smart/original order
 - [m4-blast-radius.md](m4-blast-radius.md) — Blast radius card on Overview (counts, tree, graph, degraded badge and resync), Prior PRs card
+- [2026-12-23-pr-brief-navigation.md](2026-12-23-pr-brief-navigation.md) — open files and lines from the PR Brief, expand a risk, verdict banner of the newest review; depends on the top-level PR Brief spec

@@ -15,6 +15,7 @@ export interface ProjectContextRepositoryPort {
   findRepo(workspaceId: string, repoId: string): Promise<ContextRepo | undefined>;
   agentExists(workspaceId: string, agentId: string): Promise<boolean>;
   skillExists(workspaceId: string, skillId: string): Promise<boolean>;
+  listEnabledAgentIds(workspaceId: string): Promise<string[]>;
   getAgentPaths(agentId: string, repoId: string): Promise<string[]>;
   setAgentPaths(agentId: string, repoId: string, paths: string[]): Promise<void>;
   getSkillPaths(skillId: string, repoId: string): Promise<string[]>;

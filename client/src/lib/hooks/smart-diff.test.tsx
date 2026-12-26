@@ -18,7 +18,7 @@ function setup(initial: boolean) {
 }
 
 describe("useRefreshAfterRuns", () => {
-  it("invalidates reviews and smart diff only when a run settles", () => {
+  it("invalidates reviews, smart diff and run history only when a run settles", () => {
     const { spy, hook } = setup(false);
     hook.rerender({ running: false });
     expect(spy).not.toHaveBeenCalled();
@@ -28,6 +28,6 @@ describe("useRefreshAfterRuns", () => {
 
     hook.rerender({ running: false });
     const keys = spy.mock.calls.map((c) => c[0]?.queryKey);
-    expect(keys).toEqual([["reviews", "pr-1"], ["smart-diff", "pr-1"]]);
+    expect(keys).toEqual([["reviews", "pr-1"], ["smart-diff", "pr-1"], ["pr-runs", "pr-1"]]);
   });
 });

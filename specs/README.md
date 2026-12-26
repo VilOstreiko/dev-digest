@@ -72,3 +72,4 @@ and a worked example are in the [`spec-writing`](../.claude/skills/spec-writing/
 
 - [2026-12-22-project-context.md](2026-12-22-project-context.md) — find and read the repository's Markdown documents and attach them to agents and skills, with their size in tokens.
 - [2026-12-22-project-context-runs.md](2026-12-22-project-context-runs.md) — send the attached documents to the reviewer in every run and show them in the run trace; depends on the spec above.
+- [2026-12-23-pr-brief.md](2026-12-23-pr-brief.md) — generate and store a PR Brief on the Overview tab: summary, risk areas and review focus from one model call; ships with the client's PR Brief navigation spec.

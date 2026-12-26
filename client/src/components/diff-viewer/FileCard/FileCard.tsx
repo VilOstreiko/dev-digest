@@ -17,6 +17,7 @@ import {
   type DiffCommentApi,
 } from "../comments";
 import { partitionFindings, type DiffFindingApi } from "../findings";
+import { type DiffTarget } from "../target";
 import { s, chevronFor, findingDot } from "../styles";
 import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
@@ -43,17 +44,28 @@ export function FileCard({
   commenting,
   findings,
   defaultOpen,
+  target,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
   defaultOpen?: boolean;
+  target?: DiffTarget;
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     defaultOpen ?? (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const targetRowRef = React.useRef<HTMLDivElement>(null);
+  const targetIndex =
+    target?.line != null ? lines.findIndex((ln) => ln.kind !== "del" && ln.newNo === target.line) : -1;
+
+  React.useEffect(() => {
+    if (!target) return;
+    (targetRowRef.current ?? cardRef.current)?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [target]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -84,7 +96,7 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div ref={cardRef} style={s.fileCard}>
       <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
@@ -120,6 +132,7 @@ export function FileCard({
             lines.map((ln, i) => (
               <CodeLine
                 key={i}
+                ref={i === targetIndex ? targetRowRef : undefined}
                 ln={ln}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}

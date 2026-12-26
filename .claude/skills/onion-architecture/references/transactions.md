@@ -5,9 +5,9 @@ opens the transaction through a port, and repositories take whatever executor th
 
 ## The pieces
 
-> **Not in the code yet (as of 2.0.0).** `Tx`, `DbExecutor`, `TransactionRunner`, `src/platform/ports.ts`, `src/db/transaction-runner.ts`
-> and the `agentsTx` getter do not exist; create them in the first change that needs a multi-repository
-> write. Today no code uses `db.transaction`.
+> **In the code (since 2.0.5).** `Tx`, `DbExecutor`, `TransactionRunner` (`src/platform/ports.ts`) and
+> `DrizzleTransactionRunner` (`src/db/transaction-runner.ts`) exist; `modules/pulls` uses them through
+> `PullsService`. The `agents` names below are an example, and the `agentsTx` getter does not exist.
 
 `src/db/client.ts (infrastructure)`:
 

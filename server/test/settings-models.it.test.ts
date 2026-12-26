@@ -52,6 +52,17 @@ d('Settings: feature models + secrets status (Testcontainers pg)', () => {
     });
     // An unset feature still resolves to its own registry default.
     expect(await resolveFeatureModel(app.container, workspaceId, 'risk_brief')).toEqual({
+      provider: 'openrouter',
+      model: 'deepseek/deepseek-v4-flash',
+    });
+
+    const chosen = await app.inject({
+      method: 'PUT',
+      url: '/settings',
+      payload: { feature_models: { risk_brief: { provider: 'openai', model: 'gpt-4.1' } } },
+    });
+    expect(chosen.statusCode).toBe(200);
+    expect(await resolveFeatureModel(app.container, workspaceId, 'risk_brief')).toEqual({
       provider: 'openai',
       model: 'gpt-4.1',
     });

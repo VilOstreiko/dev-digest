@@ -4,7 +4,12 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
-import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/components/diff-viewer";
+import {
+  DiffViewer,
+  type DiffCommentApi,
+  type DiffFindingApi,
+  type DiffTarget,
+} from "@/components/diff-viewer";
 import { ROLE_META } from "../../constants";
 import { s } from "./styles";
 
@@ -14,16 +19,24 @@ export function RoleGroup({
   flaggedCount,
   commenting,
   findings,
+  target,
 }: {
   role: SmartDiffRole;
   files: PrFile[];
   flaggedCount: number;
   commenting: DiffCommentApi;
   findings: DiffFindingApi;
+  target?: DiffTarget | null;
 }) {
   const t = useTranslations("prReview");
   const meta = ROLE_META[role];
-  const [open, setOpen] = React.useState(!meta.collapsed);
+  const heldTarget = files.some((f) => f.path === target?.path) ? target : null;
+  const [open, setOpen] = React.useState(() => !meta.collapsed || !!heldTarget);
+  const [openedFor, setOpenedFor] = React.useState(heldTarget);
+  if (heldTarget !== openedFor) {
+    setOpenedFor(heldTarget);
+    if (heldTarget) setOpen(true);
+  }
   if (files.length === 0) return null;
 
   return (
@@ -52,6 +65,7 @@ export function RoleGroup({
           commenting={commenting}
           findings={findings}
           defaultOpen={!meta.collapsed}
+          target={target}
         />
       )}
     </div>

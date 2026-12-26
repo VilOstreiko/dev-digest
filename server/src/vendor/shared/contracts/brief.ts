@@ -177,10 +177,73 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+export const BriefRisk = Risk.extend({
+  file_refs: z.array(z.string()).min(1).max(3),
+});
+export type BriefRisk = z.infer<typeof BriefRisk>;
+
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int(),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+export const BriefInputKind = z.enum(['intent', 'blast', 'description', 'files', 'document']);
+export type BriefInputKind = z.infer<typeof BriefInputKind>;
+
+export const BriefInputReason = z.enum([
+  'missing',
+  'unreadable',
+  'too_large',
+  'not_cloned',
+  'outdated',
+  'incomplete',
+  'shortened',
+  'left_out',
+]);
+export type BriefInputReason = z.infer<typeof BriefInputReason>;
+
+export const BriefInput = z.object({
+  kind: BriefInputKind,
+  path: z.string().nullable(),
+  reason: BriefInputReason,
+});
+export type BriefInput = z.infer<typeof BriefInput>;
+
+export const PrBriefErrorCode = z.enum([
+  'missing_api_key',
+  'rate_limited',
+  'provider_error',
+  'timeout',
+  'invalid_answer',
+  'internal_error',
+]);
+export type PrBriefErrorCode = z.infer<typeof PrBriefErrorCode>;
+
+export const PrBriefError = z.object({
+  code: PrBriefErrorCode,
+  key: z.string().nullable(),
+});
+export type PrBriefError = z.infer<typeof PrBriefError>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
-  risks: Risks,
-  history: PrHistory,
+  summary: z.string().min(1),
+  risks: z.array(BriefRisk).max(6),
+  review_focus: z.array(ReviewFocusItem).max(6),
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
+  missing: z.array(BriefInput),
+  head_sha: z.string().nullable(),
+  stale: z.boolean(),
+  generated_at: z.string(),
+  history: PrHistory.optional(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const PrBriefResponse = z.object({
+  generating: z.boolean(),
+  error: PrBriefError.nullable(),
+  brief: PrBrief.nullable(),
+});
+export type PrBriefResponse = z.infer<typeof PrBriefResponse>;

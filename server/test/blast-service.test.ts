@@ -101,6 +101,15 @@ describe('BlastService.getBlastRadius', () => {
     });
   });
 
+  it('uses the given files instead of the stored ones', async () => {
+    const { service, calls, events } = build({});
+    const out = await service.getBlastRadius('ws', 'pr-1', events, [
+      { path: 'src/z.ts', patch: PATCH, additions: 3, deletions: 1 },
+    ]);
+    expect(calls.blast).toEqual([['repo-1', ['src/z.ts'], { changedLines: { 'src/z.ts': [2] } }]]);
+    expect(out.unindexed_symbols).toEqual([{ file: 'src/z.ts', name: 'fresh' }]);
+  });
+
   it('maps a partial index to degraded data with the reason in the log', async () => {
     const { service, logs, events } = build({
       blast: { ...served, degraded: true, reason: 'index_partial', indexStatus: 'partial' },

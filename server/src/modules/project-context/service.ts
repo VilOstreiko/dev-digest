@@ -86,6 +86,17 @@ export class ProjectContextService {
     );
   }
 
+  async documentsForEnabledAgents(
+    workspaceId: string,
+    repoId: string,
+  ): Promise<ProjectDocument[]> {
+    return this.readDocuments(
+      workspaceId,
+      repoId,
+      await this.enabledAgentPaths(workspaceId, repoId),
+    );
+  }
+
   async getAgentContext(
     workspaceId: string,
     agentId: string,
@@ -144,6 +155,14 @@ export class ProjectContextService {
       await this.repo.listInheritedPaths(workspaceId, agentId, repoId),
     );
     return [...new Set([...own, ...inherited.map((i) => i.path)])];
+  }
+
+  private async enabledAgentPaths(workspaceId: string, repoId: string): Promise<string[]> {
+    const paths = new Set<string>();
+    for (const agentId of await this.repo.listEnabledAgentIds(workspaceId)) {
+      for (const path of await this.agentPaths(workspaceId, agentId, repoId)) paths.add(path);
+    }
+    return [...paths];
   }
 
   private async readDocuments(

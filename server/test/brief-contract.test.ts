@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BlastRadius, BlastRadiusResponse, PrHistoryResponse } from '@devdigest/shared';
+import { BlastRadius, BlastRadiusResponse, PrBrief, PrHistoryResponse } from '@devdigest/shared';
 
 const oldBlast = {
   changed_symbols: [{ name: 'f', file: 'a.ts', kind: 'function' }],
@@ -47,5 +47,23 @@ describe('brief contracts', () => {
     expect(PrHistoryResponse.safeParse(history).success).toBe(true);
     expect(PrHistoryResponse.safeParse({ ...history, reason: 'no_token' }).success).toBe(true);
     expect(PrHistoryResponse.safeParse({ ...history, reason: 'nope' }).success).toBe(false);
+  });
+
+  it('accepts a brief without intent and blast and rejects an empty summary', () => {
+    const brief = {
+      summary: 'What and why',
+      risks: [],
+      review_focus: [],
+      intent: null,
+      blast: null,
+      missing: [{ kind: 'intent', path: null, reason: 'missing' }],
+      head_sha: 'abc',
+      stale: false,
+      generated_at: '2026-01-01T00:00:00.000Z',
+    };
+
+    expect(PrBrief.safeParse(brief).success).toBe(true);
+    expect(PrBrief.safeParse({ ...brief, head_sha: null, stale: true }).success).toBe(true);
+    expect(PrBrief.safeParse({ ...brief, summary: '' }).success).toBe(false);
   });
 });
