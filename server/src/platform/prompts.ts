@@ -32,7 +32,7 @@ export async function loadPromptTemplate(name: string): Promise<string> {
 /** Replace `{{key}}` with vars[key]; unknown placeholders are left intact. */
 export function renderTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (whole, key: string) =>
-    key in vars ? (vars[key] ?? '') : whole,
+    Object.hasOwn(vars, key) ? (vars[key] ?? '') : whole,
   );
 }
 
