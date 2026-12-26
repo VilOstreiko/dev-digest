@@ -37,5 +37,6 @@ const PRICING: Record<string, Price> = {
 export function estimateCost(model: string, tokensIn: number, tokensOut: number): number | null {
   const p = PRICING[model];
   if (!p) return null;
-  return (tokensIn * p.in + tokensOut * p.out) / 1_000_000;
+  const usd = tokensIn * p.in + tokensOut * p.out;
+  return usd / 1_000_000;
 }

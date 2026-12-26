@@ -32,7 +32,7 @@ export function withGitHubToken(url: string, token: string): string {
     if (u.protocol === 'https:' && u.hostname === GITHUB_HTTPS_HOST) {
       u.username = GIT_TOKEN_USERNAME;
       u.password = token;
-      return u.toString();
+      return u.href;
     }
   } catch {
     /* non-URL (e.g. git@github.com:...) — leave as-is */
