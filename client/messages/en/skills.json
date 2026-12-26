@@ -31,10 +31,15 @@
     "deleted": "Skill \"{name}\" deleted.",
     "tabs": {
       "config": "Config",
+      "context": "Context",
       "preview": "Preview",
       "versions": "Versions",
       "stats": "Stats"
     }
+  },
+  "context": {
+    "title": "Project context to use",
+    "hint": "Any agent using this skill inherits these documents."
   },
   "card": {
     "noDescription": "No description",

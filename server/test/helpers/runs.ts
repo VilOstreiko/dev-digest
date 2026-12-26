@@ -1,5 +1,6 @@
 import * as t from '../../src/db/schema.js';
 import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
 import type { PgFixture } from './pg.js';
 
 /**
@@ -29,6 +30,23 @@ export async function waitForPrRuns(
         : runs.length > 0 && terminal.length === runs.length;
     if (done) return runs;
     if (Date.now() - start > timeoutMs) return runs;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+export async function waitForRunTrace(
+  app: FastifyInstance,
+  runId: string,
+  opts: { timeoutMs?: number } = {},
+) {
+  const { timeoutMs = 30_000 } = opts;
+  const start = Date.now();
+  for (;;) {
+    const res = await app.inject({ url: `/runs/${runId}/trace` });
+    if (res.statusCode === 200) return res.json();
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`No trace for run ${runId} after ${timeoutMs} ms: ${res.statusCode}`);
+    }
     await new Promise((r) => setTimeout(r, 25));
   }
 }

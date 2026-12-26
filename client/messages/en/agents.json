@@ -46,6 +46,7 @@
     "tabs": {
       "config": "Config",
       "skills": "Skills",
+      "context": "Context",
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
@@ -99,6 +100,10 @@
     "toggle": "Use this skill in this agent",
     "globallyOff": "disabled globally",
     "saved": "Skills updated."
+  },
+  "context": {
+    "title": "Project context",
+    "hint": "Order matters — earlier documents come first. Check a document to attach it."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

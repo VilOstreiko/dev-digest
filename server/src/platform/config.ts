@@ -29,6 +29,16 @@ const EnvSchema = z.object({
   API_PORT: z.coerce.number().int().default(3001),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  DEVDIGEST_CONTEXT_ROOTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0),
+    )
+    .pipe(z.array(z.string().regex(/^[^/\\]+$/, 'must be a folder name without slashes'))),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -38,12 +48,15 @@ const EnvSchema = z.object({
   ),
 });
 
+const DEFAULT_CONTEXT_ROOTS = ['specs', 'docs', 'insights'];
+
 export type AppConfig = {
   databaseUrl: string;
   apiPort: number;
   webPort: number;
   /** Absolute path where repos are cloned (~/.devdigest/workspace by default). */
   cloneDir: string;
+  contextRoots: string[];
   /** Absolute path to the writable secrets store (BYO keys from the UI). */
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
@@ -71,6 +84,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     apiPort: parsed.API_PORT,
     webPort: parsed.WEB_PORT,
     cloneDir,
+    contextRoots:
+      parsed.DEVDIGEST_CONTEXT_ROOTS.length > 0
+        ? parsed.DEVDIGEST_CONTEXT_ROOTS
+        : [...DEFAULT_CONTEXT_ROOTS],
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),

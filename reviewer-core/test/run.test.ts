@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { LLMProvider, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
 import { reviewPullRequest } from '../src/index.js';
@@ -135,6 +135,84 @@ describe('reviewPullRequest (engine)', () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
   });
+
+  it.each([
+    { strategy: 'map-reduce' as const, calls: 2 },
+    { strategy: 'single-pass' as const, calls: 1 },
+  ])(
+    '$strategy: documents reach every prompt without adding LLM calls, and a finding keeps the path it names',
+    async ({ strategy, calls }) => {
+      const specs = [
+        { path: 'docs/architecture.md', text: 'module api/ does not import db/ directly' },
+        { path: 'specs/__init__.md', text: 'SECOND-DOCUMENT' },
+      ];
+      const blocks = specs.map((d) => `<untrusted source="${d.path}">\n${d.text}\n</untrusted>`);
+      const rationale = 'Breaks the rule in `specs/__init__.md`.';
+      const diff = await new MockGitClient({
+        diff: ['a', 'b']
+          .map(
+            (n) =>
+              `diff --git a/src/${n}.ts b/src/${n}.ts\n--- a/src/${n}.ts\n+++ b/src/${n}.ts\n@@ -1,1 +1,2 @@\n keep\n+added-${n}`,
+          )
+          .join('\n'),
+      }).diff();
+
+      const run = async (docs?: typeof specs) => {
+        const llm = new MockLLMProvider('openai', {
+          structured: {
+            verdict: 'comment',
+            summary: 's',
+            score: 50,
+            findings: [
+              {
+                id: 'f1',
+                severity: 'WARNING',
+                category: 'bug',
+                title: 'forbidden import',
+                file: 'src/a.ts',
+                start_line: 2,
+                end_line: 2,
+                rationale,
+                confidence: 0.9,
+                kind: 'finding',
+              },
+            ],
+          },
+        });
+        const spy = vi.spyOn(llm, 'completeStructured');
+        const outcome = await reviewPullRequest({
+          systemPrompt: 's',
+          model: 'm',
+          diff,
+          llm,
+          strategy,
+          specs: docs,
+        });
+        const prompts = spy.mock.calls.map(([req]) => req.messages[1]!.content);
+        return { outcome, prompts };
+      };
+
+      const without = await run();
+      const attached = await run(specs);
+
+      expect(without.prompts).toHaveLength(calls);
+      expect(attached.prompts).toHaveLength(calls);
+      for (const prompt of attached.prompts) {
+        expect(prompt.split('## Project context')).toHaveLength(2);
+        expect(prompt).toContain(blocks.join('\n\n'));
+      }
+      for (const prompt of without.prompts) {
+        expect(prompt).not.toContain('## Project context');
+      }
+      if (strategy === 'map-reduce') {
+        expect(attached.prompts[0]).not.toContain('added-b');
+        expect(attached.prompts[1]).not.toContain('added-a');
+      }
+      expect(attached.outcome.assembly.specs).toBe(blocks.join('\n\n'));
+      expect(without.outcome.assembly.specs).toBeNull();
+      expect(attached.outcome.review.findings[0]!.rationale).toBe(rationale);
+    },
+  );
 
   it('scope filter drops out-of-scope findings, recomputes the score, and is off at low confidence', async () => {
     const mk = (id: string, scope: 'in' | 'out', severity: string, category: string) => ({

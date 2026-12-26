@@ -1,11 +1,17 @@
 import type { Container } from '../../platform/container.js';
 import type { Provider, Review, RunTrace, SkillBlock, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers, renderSkillBlock, type ReviewInput } from '@devdigest/reviewer-core';
+import {
+  reviewPullRequest,
+  countBlockers,
+  renderSkillBlock,
+  type ContextDoc,
+  type ReviewInput,
+} from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
-import { REVIEW_STRATEGY } from './constants.js';
+import { DOCUMENTS_WARNING_TOKENS, REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 
@@ -33,6 +39,15 @@ export type RunOutcome = {
   grounding: string;
   raw: Review;
 };
+
+type SentDocument = ContextDoc & { tokens: number };
+
+const SKIP_REASONS = {
+  missing: 'missing',
+  unreadable: 'unreadable',
+  too_large: 'too large',
+  not_cloned: 'unreadable',
+} as const;
 
 /**
  * Owns the background execution of queued agent runs (extracted from
@@ -207,6 +222,7 @@ export class ReviewRunExecutor {
       const task = taskLine(pull) + rankNote;
 
       const skillBlocks = await this.loadSkillBlocks(agent, runLog);
+      const documents = await this.loadDocuments(workspaceId, agent.id, pull.repoId, runLog);
 
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
@@ -230,6 +246,9 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         ...(intent ? { intent } : {}),
         ...(skillBlocks.length > 0 ? { skills: skillBlocks.map((b) => b.text) } : {}),
+        ...(documents.length > 0
+          ? { specs: documents.map(({ path, text }) => ({ path, text })) }
+          : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -320,7 +339,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: documents.map((d) => d.path),
+        spec_tokens: Object.fromEntries(documents.map((d) => [d.path, d.tokens])),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -481,6 +501,49 @@ export class ReviewRunExecutor {
       );
     }
     return blocks;
+  }
+
+  private async loadDocuments(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+    runLog: RunLogger,
+  ): Promise<SentDocument[]> {
+    const attached = await this.container.projectContextService.documentsForAgent(
+      workspaceId,
+      agentId,
+      repoId,
+    );
+    if (attached.length === 0) {
+      runLog.info('No project documents attached');
+      return [];
+    }
+    const documents: SentDocument[] = [];
+    for (const document of attached) {
+      if ('reason' in document) {
+        runLog.info(
+          `Project document skipped: ${document.path} (${SKIP_REASONS[document.reason]})`,
+        );
+        continue;
+      }
+      documents.push({
+        path: document.path,
+        text: document.content,
+        tokens: this.container.tokenizer.count(document.content),
+      });
+    }
+    if (documents.length > 0) {
+      const total = documents.reduce((sum, d) => sum + d.tokens, 0);
+      runLog.info(
+        `Loaded ${documents.length} project document(s), ~${total} tokens: ${documents.map((d) => d.path).join(', ')}`,
+      );
+      if (total > DOCUMENTS_WARNING_TOKENS) {
+        runLog.info(
+          `Warning: project documents total ~${total} tokens; the model may reject the request because of their size`,
+        );
+      }
+    }
+    return documents;
   }
 
   private traceFromBuffer(

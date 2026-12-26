@@ -265,6 +265,7 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  defaultBranch?: string;
 }
 
 export class MockGitClient implements GitClient {
@@ -287,6 +288,9 @@ export class MockGitClient implements GitClient {
     // After a sync, HEAD advances to syncedHead (or stays at head if unset).
     this.syncedHead = this.opts.syncedHead ?? this.opts.head ?? 'a1b2c3d4';
     return { head: this.syncedHead };
+  }
+  async defaultBranch(): Promise<string | null> {
+    return this.opts.defaultBranch ?? null;
   }
   async currentHead(): Promise<string> {
     return this.syncedHead ?? this.opts.head ?? 'a1b2c3d4';

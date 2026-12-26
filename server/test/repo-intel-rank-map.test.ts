@@ -3,7 +3,8 @@
  * tokenizer fallback. No DB, no clone, no Docker: these pin the algorithms
  * (PageRank direction, percentile ties, token-budget binary search, dedup).
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { getEncoding, Tiktoken } from 'js-tiktoken';
 import { computeFileRank } from '../src/modules/repo-intel/pipeline/rank.js';
 import { renderRepoMap, REPO_MAP_HEADER } from '../src/modules/repo-intel/pipeline/repo-map.js';
 import { approxTokens, TiktokenTokenizer } from '../src/adapters/tokenizer/index.js';
@@ -111,5 +112,71 @@ describe('tokenizer', () => {
     const tok = new TiktokenTokenizer();
     expect(tok.count('hello world')).toBeGreaterThan(0);
     expect(tok.count('')).toBe(0);
+  });
+});
+
+describe('TiktokenTokenizer counting', () => {
+  const encoder = getEncoding('cl100k_base');
+  const exactTokens = (text: string) => encoder.encode(text, [], []).length;
+  const sentence = 'The quick brown fox jumps over the lazy dog, and the reviewer reads every changed line.';
+
+  const timed = (run: () => number) => {
+    const startedAt = performance.now();
+    const tokens = run();
+    return { tokens, elapsedMs: performance.now() - startedAt };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('counts a special token as plain text and stays exact on the next text', () => {
+    const tok = new TiktokenTokenizer();
+    const withSpecialToken = `${sentence}\n<|endoftext|>\n${sentence}`;
+    expect(exactTokens(withSpecialToken)).not.toBe(approxTokens(withSpecialToken));
+    expect(exactTokens(sentence)).not.toBe(approxTokens(sentence));
+
+    expect(tok.count(withSpecialToken)).toBe(exactTokens(withSpecialToken));
+    expect(tok.count(sentence)).toBe(exactTokens(sentence));
+  });
+
+  it('falls back to the estimate only for the text whose encoding throws', () => {
+    const tok = new TiktokenTokenizer();
+    const expected = exactTokens(sentence);
+    expect(expected).not.toBe(approxTokens(sentence));
+    vi.spyOn(Tiktoken.prototype, 'encode').mockImplementationOnce(() => {
+      throw new Error('encode failed');
+    });
+
+    expect(tok.count(sentence)).toBe(approxTokens(sentence));
+    expect(tok.count(sentence)).toBe(expected);
+  });
+
+  it.each([
+    ['punctuation', '='],
+    ['letters', 'a'],
+    ['spaces', ' '],
+  ])('counts a long unbroken run of %s quickly', (_kind, char) => {
+    const tok = new TiktokenTokenizer();
+    tok.count(sentence);
+
+    for (const length of [16 * 1024, 100 * 1024]) {
+      const { tokens, elapsedMs } = timed(() => tok.count(char.repeat(length)));
+      expect(elapsedMs).toBeLessThan(1000);
+      expect(tokens).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the prose around a long run exact and approximates only the run', () => {
+    const tok = new TiktokenTokenizer();
+    const before = `${sentence}\n${sentence}\n\n`;
+    const run = '='.repeat(16 * 1024);
+    const after = `\n\n${sentence}`;
+    const runTokens = tok.count(run);
+
+    const { tokens, elapsedMs } = timed(() => tok.count(before + run + after));
+
+    expect(elapsedMs).toBeLessThan(1000);
+    expect(tokens - runTokens).toBe(exactTokens(before) + exactTokens(after));
   });
 });

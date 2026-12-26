@@ -15,8 +15,11 @@ and that cost time to discover. Written by the `engineering-insights` skill.
 
 - 2026-11-21 — Map-reduce is already live: `run.ts` picks single-pass or map-reduce from the agent's `strategy`, and the server passes it — README's "later milestones" note about `reduce()` is misleading.
   Evidence: `reviewer-core/src/review/run.ts` · `selectMode`
+- 2026-12-25 — The diff goes into the prompt as a plain unified diff without line numbers, so the model counts lines from the `@@` headers and often misses: with `deepseek/deepseek-v4-flash`, 3 of 3 live runs found the planted violation, but only 1 of 3 cited its exact line. Grounding did not catch it, because the wrong lines were still inside the hunk. Do not treat `start_line` as exact; numbering the diff lines is an untested idea. (`reviewer-core/src/prompt.ts` · `assemblePrompt`, `reviewer-core/src/grounding.ts`)
 
 ## Tool & Library Notes
+
+- 2026-12-25 — `npm run typecheck` does not check `reviewer-core/test/`: `tsconfig.json` includes only `src/**/*.ts`. After a type change such as `PromptParts.specs` from `string[]` to `ContextDoc[]`, tests that pass the old shape still typecheck, so search `test/` by hand. (`reviewer-core/tsconfig.json` · `include`)
 
 ## Recurring Errors & Fixes
 

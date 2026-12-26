@@ -222,6 +222,25 @@ describe('AI contracts parse fixtures', () => {
     });
     expect(trace.tool_calls).toHaveLength(1);
   });
+
+  it('RunTrace accepts document token counts, null or none', () => {
+    const stored = {
+      config: { agent: 'Reviewer', model: 'gpt-4.1', source: 'local' },
+      stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' },
+      prompt_assembly: { system: 's', user: 'u' },
+      tool_calls: [],
+      raw_output: '{}',
+      memory_pulled: [],
+      specs_read: ['specs/security-baseline.md'],
+      log: [],
+    };
+
+    expect(RunTrace.parse(stored).spec_tokens).toBeUndefined();
+    expect(RunTrace.parse({ ...stored, spec_tokens: null }).spec_tokens).toBeNull();
+    expect(
+      RunTrace.parse({ ...stored, spec_tokens: { 'specs/security-baseline.md': 42 } }).spec_tokens,
+    ).toEqual({ 'specs/security-baseline.md': 42 });
+  });
 });
 
 describe('platform DTOs', () => {

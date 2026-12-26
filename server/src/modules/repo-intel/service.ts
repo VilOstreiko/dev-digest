@@ -18,6 +18,7 @@
  */
 import type { RepoRef } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
+import { NotFoundError } from '../../platform/errors.js';
 import {
   parseImports,
   parseInvocationHeads,
@@ -38,6 +39,7 @@ import type {
   RefRow,
   RepoIntel,
   RepoMapResult,
+  ResyncRequest,
   SignatureRow,
   SymbolRow,
 } from './types.js';
@@ -133,8 +135,8 @@ export class RepoIntelService implements RepoIntel {
   }
 
   /**
-   * Manual "re-analyze": advance the clone to `origin/<defaultBranch>` (so the
-   * index reflects the latest code), then run an incremental refresh. The
+   * Manual "re-analyze": advance the clone to the remote's default branch (so
+   * the index reflects the latest code), then run an incremental refresh. The
    * incremental pass falls back to a full reindex internally when the diff base
    * is unreachable or the indexer version moved, so this is always
    * correct — never a destructive re-clone. Degrades (never throws) when the
@@ -148,7 +150,8 @@ export class RepoIntelService implements RepoIntel {
     }
     const ref: RepoRef = { owner: repo.owner, name: repo.name };
     try {
-      await this.container.git.sync(ref, repo.defaultBranch);
+      const branch = (await this.container.git.defaultBranch(ref)) ?? repo.defaultBranch;
+      await this.container.git.sync(ref, branch);
     } catch (err) {
       return {
         status: 'degraded',
@@ -159,6 +162,28 @@ export class RepoIntelService implements RepoIntel {
       };
     }
     return runIncremental(this.container, this.repo, { repoId });
+  }
+
+  async getWorkspaceIndexState(workspaceId: string, repoId: string): Promise<IndexState> {
+    await this.requireRepo(workspaceId, repoId);
+    return this.container.repoIntel.getIndexState(repoId);
+  }
+
+  async requestResync(workspaceId: string, repoId: string): Promise<ResyncRequest> {
+    await this.requireRepo(workspaceId, repoId);
+    try {
+      const job = await this.container.jobs.enqueue(workspaceId, RESYNC_JOB_KIND, { repoId });
+      if (job.id) return { status: 'accepted', jobId: job.id };
+    } catch {
+      // swallow — degraded path
+    }
+    return { status: 'accepted', degraded: true, reason: 'no_handler' };
+  }
+
+  private async requireRepo(workspaceId: string, repoId: string): Promise<void> {
+    if (!(await this.repo.repoExists(workspaceId, repoId))) {
+      throw new NotFoundError('Repository not found');
+    }
   }
 
   /**

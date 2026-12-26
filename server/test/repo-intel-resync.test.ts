@@ -84,6 +84,20 @@ describe('RepoIntelService.resyncRepo', () => {
     expect(touched.n).toBe(1);
   });
 
+  it('syncs the default branch of the remote over the stored one', async () => {
+    const git = new MockGitClient({ head: 'sha-1', syncedHead: 'sha-1', defaultBranch: 'trunk' });
+    const { service } = makeService({
+      basics: { id: 'r1', owner: 'acme', name: 'app', defaultBranch: 'main', clonePath: '/mock/clone' },
+      state: stateAt('sha-1'),
+      git,
+    });
+
+    await service.resyncRepo('r1');
+
+    expect(git.syncs).toHaveLength(1);
+    expect(git.syncs[0]!.branch).toBe('trunk');
+  });
+
   it('degrades to no_clone WITHOUT fetching when the repo is not cloned', async () => {
     const git = new MockGitClient({});
     const { service } = makeService({

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { BlastRadiusResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../../../messages/en/blast.json";
-import { RESYNC_TIMEOUT_MS } from "./constants";
+import { RESYNC_TIMEOUT_MS } from "@/lib/hooks/repo-resync";
 import { BlastRadiusCard } from "./BlastRadiusCard";
 
 const refetch = vi.fn();
@@ -29,9 +29,13 @@ vi.mock("@/lib/hooks/blast", async (orig) => ({
 vi.mock("@/lib/hooks/repo-intel", () => ({
   useRepoIntelStatus: (_repoId: string, poll: boolean) => {
     state.polling.push(poll);
-    return state.status;
+    return { ...state.status, refetch: async () => state.status };
   },
-  useResyncRepoIntel: () => ({ mutate, isPending: false }),
+  useResyncRepoIntel: () => ({
+    mutateAsync: () =>
+      new Promise((onSuccess, onError) => mutate(undefined, { onSuccess, onError })),
+    isPending: false,
+  }),
 }));
 
 let client: QueryClient;
@@ -173,12 +177,14 @@ describe("BlastRadiusCard", () => {
     expect(screen.getByRole("button", { name: "Re-sync index" })).toBeInTheDocument();
   });
 
-  it("resyncs, polls until updatedAt moves, then refetches the radius", () => {
+  it("resyncs, polls until updatedAt moves, then refetches the radius", async () => {
     state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
     const invalidate = vi.spyOn(client, "invalidateQueries");
     const { rerender } = renderCard();
     mutate.mockImplementation((_v, opts) => opts.onSuccess({ status: "queued", jobId: "j1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    });
     expect(screen.getByRole("button", { name: "Re-syncing the index…" })).toBeDisabled();
     expect(state.polling.at(-1)).toBe(true);
     expect(invalidate).not.toHaveBeenCalled();
@@ -195,25 +201,41 @@ describe("BlastRadiusCard", () => {
     expect(state.polling.at(-1)).toBe(false);
   });
 
-  it("reports an unavailable job runner for a degraded 202", () => {
+  it("reports an unavailable job runner for a degraded 202", async () => {
     state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
     renderCard();
     mutate.mockImplementation((_v, opts) =>
       opts.onSuccess({ status: "no_handler", degraded: true, reason: "no_handler" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    });
     expect(
       screen.getByText("The job runner is not available, so the index cannot be re-synced."),
     ).toBeInTheDocument();
     expect(state.polling.at(-1)).toBe(false);
   });
 
-  it("times out when updatedAt never moves", () => {
+  it("reports a resync that did not complete when the request fails", async () => {
+    state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
+    renderCard();
+    mutate.mockImplementation((_v, opts) => opts.onError?.(new Error("boom")));
+    expect(screen.queryByText(messages.resync.failed)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    });
+    expect(screen.getByText(messages.resync.failed)).toBeInTheDocument();
+    expect(state.polling.at(-1)).toBe(false);
+  });
+
+  it("times out when updatedAt never moves", async () => {
     vi.useFakeTimers();
     state.query.data = radius({ degraded: true, reason: "no_data", downstream: [], changed_symbols: [] });
     renderCard();
     mutate.mockImplementation((_v, opts) => opts.onSuccess({ status: "queued" }));
-    fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Re-sync index" }));
+    });
     expect(screen.queryByText(messages.resync.timeout)).toBeNull();
     act(() => {
       vi.advanceTimersByTime(RESYNC_TIMEOUT_MS);

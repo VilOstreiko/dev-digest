@@ -10,3 +10,5 @@
  * model's context.
  */
 export const REVIEW_STRATEGY = 'single-pass' as const;
+
+export const DOCUMENTS_WARNING_TOKENS = 20_000;

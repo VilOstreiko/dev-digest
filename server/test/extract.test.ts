@@ -233,7 +233,7 @@ jobs.register('poll_repo', handler);
       'job:repo-intel-refresh',
       'job:repo-intel-resync',
     ]);
-    expect(kinds('../src/modules/repo-intel/routes.ts')).toEqual(['job:repo-intel-resync']);
+    expect(kinds('../src/modules/repo-intel/routes.ts')).toEqual([]);
   });
 
   it('finds nothing in its own source', () => {
