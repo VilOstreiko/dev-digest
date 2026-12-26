@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
-import { relative, isAbsolute } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { relative, isAbsolute, resolve } from "node:path";
 
-const PROFILES = new Set(["implementer", "test-writer", "doc-writer"]);
+const PROFILES = new Set(["implementer", "test-writer", "doc-writer", "spec-creator"]);
 const profileFlag = process.argv.indexOf("--profile");
 const profile = profileFlag === -1 ? "implementer" : process.argv[profileFlag + 1];
 
@@ -45,6 +45,10 @@ const ALLOWED_PATHS = {
     /^docs\/(?!agent-prompts\/).+\.md$/,
     /^(server|client|reviewer-core|e2e)\/docs\/.+\.md$/,
   ],
+  "spec-creator": [
+    /^specs\/[^/]+\.md$/,
+    /^(server|client|mcp|reviewer-core)\/specs\/[^/]+\.md$/,
+  ],
 };
 
 function block(reason) {
@@ -52,8 +56,12 @@ function block(reason) {
   process.exit(2);
 }
 
+function projectRoot() {
+  return process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+}
+
 function repoPath(filePath) {
-  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const root = projectRoot();
   return isAbsolute(filePath) ? relative(root, filePath) : filePath;
 }
 
@@ -75,6 +83,9 @@ function checkFile(toolName, filePath) {
   const allowed = ALLOWED_PATHS[profile];
   if (allowed && !allowed.some((pattern) => pattern.test(path))) {
     block(`${path} is outside the paths this profile may write`);
+  }
+  if (profile === "spec-creator" && toolName === "Write" && existsSync(resolve(projectRoot(), path))) {
+    block(`${path} already exists; change an existing spec or README only with Edit`);
   }
   if (toolName === "Edit" && /^server\/src\/db\/migrations\/[^/]+\.sql$/.test(path)) {
     block("applied migrations are never edited; change the schema and run pnpm db:generate");

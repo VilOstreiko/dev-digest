@@ -11,6 +11,7 @@ const FORBIDDEN = [
   [/\bsed\s+(-\w*i|--in-place)/, "sed -i edits files"],
   [/\bfind\b.*(-delete|-exec|-execdir|-ok)\b/, "find -delete and -exec are not allowed"],
   [/--output(-to)?\b(?!-type)/, "output options write files"],
+  [/\.devdigest\b|secrets\.json|(^|[\s/"'])\.env(\.[\w.-]+)?(?=$|[\s/"'])/, "secret files are never read"],
 ];
 
 const GIT_READ = /^git\s+(diff|log|show|status|merge-base|rev-parse|ls-files|grep|blame)(\s|$)/;

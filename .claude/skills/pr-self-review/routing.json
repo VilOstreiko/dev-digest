@@ -99,6 +99,9 @@
   "excluded": {
     "mermaid-diagram": "authoring aid for diagrams; nothing to enforce on a diff",
     "engineering-insights": "write-back tool; used after the review to record rejected criticals",
+    "spec-analysis": "authoring aid for specs; nothing to enforce on a diff",
+    "spec-writing": "authoring aid for specs; nothing to enforce on a diff",
+    "sdd": "workflow conductor, manual only; nothing to enforce on a diff",
     "pr-self-review": "this skill"
   }
 }

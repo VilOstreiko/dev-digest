@@ -8,7 +8,7 @@ Cross-package documentation for DevDigest. Package-level documentation lives in 
 - Add an index line for every new page in the section list below, in the same change.
 - Feature pages are named `features/<milestone>-<feature>.md`.
 - Decision records are named `decisions/NNNN-<title>.md`, with sequential numbers and the sections Title, Status, Context, Decision, Consequences.
-- Document what the code does and cite paths. Link to specs in `<package>/specs/` instead of copying them.
+- Document what the code does and cite paths. Link to specs in `specs/` or `<package>/specs/` instead of copying them.
 - Section folders are created when the first document for them is written.
 
 ## Sections
